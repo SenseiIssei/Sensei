@@ -111,7 +111,7 @@ def run(port: int | None = None, open_browser: bool = True) -> int:
     import uvicorn
 
     from sensei.cli.serve import _frontend_dist
-    from sensei.main import app
+    from sensei.front import Front
     from sensei.server import Server
 
     if port:
@@ -123,11 +123,7 @@ def run(port: int | None = None, open_browser: bool = True) -> int:
             webbrowser.open(_url())
         return 0
 
-    dist = _frontend_dist()
-    if dist:
-        from fastapi.staticfiles import StaticFiles
-
-        app.mount("/app", StaticFiles(directory=str(dist), html=True), name="webapp")
+    app = Front(webui=_frontend_dist(), preload=open_browser)
 
     # `Server` rather than `server.run` so the tray can ask it to stop. Off the
     # main thread, which belongs to the icon, uvicorn installs no signal handlers.

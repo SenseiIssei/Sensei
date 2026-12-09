@@ -51,7 +51,7 @@ def run(
     reload: bool = False,
 ) -> int:
     from sensei import server
-    from sensei.main import app
+    from sensei.front import Front
 
     port = port or settings.port
     host = "0.0.0.0" if expose else settings.host  # noqa: S104 — explicit opt-in
@@ -59,10 +59,8 @@ def run(
     url_path = "/docs"
     dist = _frontend_dist()
     if dist:
-        from fastapi.staticfiles import StaticFiles
-
-        app.mount("/app", StaticFiles(directory=str(dist), html=True), name="webapp")
         url_path = "/app"
+    app = Front(webui=dist, preload=open_browser)
 
     display_host = "localhost" if host in ("0.0.0.0", "::") else host  # noqa: S104
     url = f"http://{display_host}:{port}{url_path}"
