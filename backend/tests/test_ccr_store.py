@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import time
 from pathlib import Path
@@ -11,7 +12,7 @@ import pytest
 from sensei.compression import ccr as ccr_mod
 from sensei.compression.ccr import CCRStore
 from sensei.compression.router import ContentRouter
-from sensei.config import settings
+from sensei.config import Settings, settings
 
 
 def test_an_entry_written_elsewhere_is_there_at_once(tmp_path: Path) -> None:
@@ -41,8 +42,26 @@ def test_memory_is_bounded(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     assert all(store.retrieve(i) == "x" * 1000 for i in ids), "the rest is on disk"
 
 
+def test_originals_are_kept_for_a_week_by_default(tmp_path: Path) -> None:
+    """A session resumed after a weekend still asks for what it was told it can have."""
+    assert (Settings().ccr_ttl_hours, Settings().ccr_max_mb) == (168, 200)
+    writer = CCRStore(tmp_path, ttl_hours=Settings().ccr_ttl_hours)
+    for name, days in (("six", 6), ("eight", 8)):
+        writer.store("original", "short", ccr_id=name)
+        path = tmp_path / f"{name}.json"
+        stamp = time.time() - days * 86400
+        path.write_text(json.dumps({**json.loads(path.read_text()), "stored_at": stamp}))
+        os.utime(path, (stamp, stamp))
+
+    later = CCRStore(tmp_path, ttl_hours=Settings().ccr_ttl_hours)  # another process
+    assert later.retrieve("six") == "original"
+    assert later.retrieve("eight") is None
+    later.cleanup()
+    assert sorted(p.stem for p in tmp_path.glob("*.json")) == ["six"]
+
+
 def test_the_directory_is_bounded_oldest_first(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     monkeypatch.setattr(settings, "ccr_max_mb", 1)
     store = CCRStore(tmp_path)
@@ -50,7 +69,12 @@ def test_the_directory_is_bounded_oldest_first(
         store.store("x" * 300_000, "y", ccr_id=f"id{i}")
         stamp = time.time() - 100 + i
         os.utime(tmp_path / f"id{i}.json", (stamp, stamp))
-    assert store.cleanup() == 3
+    with caplog.at_level("INFO", logger="sensei.compression.ccr"):
+        assert store.cleanup() == 3
+        assert store.cleanup() == 0
+    assert [r.getMessage() for r in caplog.records] == [
+        "Removed 3 originals before their time to stay under 1 MB (SENSEI_CCR_MAX_MB)"
+    ]
     assert store.retrieve("id0") is None
     assert store.retrieve("id5") == "x" * 300_000
 

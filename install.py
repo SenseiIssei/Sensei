@@ -431,7 +431,6 @@ def main() -> None:
     # Compression
     env_lines.append("# ── Compression ────────────────────────────────────────────")
     env_lines.append("SENSEI_COMPRESSION_ENABLED=true")
-    env_lines.append("SENSEI_CCR_TTL_HOURS=24")
     env_lines.append("SENSEI_CCR_CACHE_DIR=.sensei_cache")
     env_lines.append("")
 

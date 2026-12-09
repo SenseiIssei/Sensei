@@ -260,8 +260,9 @@ def retrieve_text(
             {
                 "error": f"no entry for {ccr_id!r}",
                 "hint": (
-                    "Entries expire after SENSEI_CCR_TTL_HOURS (default 24) "
-                    "and are dropped when the cache is purged."
+                    f"Entries expire after {settings.ccr_ttl_hours} hours "
+                    "(SENSEI_CCR_TTL_HOURS), the oldest sooner when the cache "
+                    f"exceeds {settings.ccr_max_mb} MB (SENSEI_CCR_MAX_MB)."
                 ),
             }
         )
