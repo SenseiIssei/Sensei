@@ -55,7 +55,7 @@ Nothing installed yet and you have [uv](https://docs.astral.sh/uv/)? This line
 fetches the release on first start and needs no other setup:
 
 ```bash
-claude mcp add sensei -s user -- uvx --from "sensei-gateway[mcp] @ https://github.com/SenseiIssei/Sensei/releases/download/v0.3.0/sensei_gateway-0.3.0-py3-none-any.whl" sensei mcp
+claude mcp add sensei -s user -- uvx --from "sensei-gateway[mcp] @ https://github.com/SenseiIssei/Sensei/releases/download/v0.3.1/sensei_gateway-0.3.1-py3-none-any.whl" sensei mcp
 ```
 
 Your agent then has `sensei_compress` for anything long it is about to read and
@@ -110,7 +110,7 @@ Then open <http://localhost:7000/app/>. That's it.
   `sensei-setup-*.exe` (Windows installer), `.dmg` (macOS), `.AppImage` /
   `.deb` / `.rpm` (Linux), or the bare binary in a `.tar.gz` / `.zip`.
 - **pip**, from the release's wheel (Python 3.11+):
-  `pipx install https://github.com/SenseiIssei/Sensei/releases/download/v0.3.0/sensei_gateway-0.3.0-py3-none-any.whl`
+  `pipx install https://github.com/SenseiIssei/Sensei/releases/download/v0.3.1/sensei_gateway-0.3.1-py3-none-any.whl`
 - **From source:** `git clone https://github.com/SenseiIssei/Sensei && cd Sensei && pip install -e "backend[mcp,tray]"`
 - **Docker:** `docker compose up -d`, then open <http://localhost:7000/app/>.
 
