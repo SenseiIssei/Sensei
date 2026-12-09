@@ -2501,9 +2501,9 @@ def path_lookup() -> Which:
             found = before[1]
         else:
             try:
-                entries = [n.lower() for n in os.listdir(key)]
+                entries = {n.lower() for n in os.listdir(key)}
                 # With and without extension: `claude` is claude.exe or claude.cmd.
-                found = wanted.intersection(entries, (os.path.splitext(n)[0] for n in entries))
+                found = wanted & (entries | {os.path.splitext(n)[0] for n in entries})
             except OSError:
                 found = wanted  # not listable, so let `which` look
         # Changed this very moment: the clock may be too coarse to show the next
