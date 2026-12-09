@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Changed
+- **The gateway sleeps while it has nothing to do.** `sensei up`, `sensei tray`
+  and `sensei mcp --transport ...` woke up ten times a second to see whether they
+  should stop and to write a Date header nobody had asked for. Now stopping is
+  what wakes them: about 4 million CPU cycles per second idle became 0 (Windows 11,
+  from source, 10 s). Ctrl+C, signals, Quit in the tray, graceful shutdown and
+  keep-alive work as before.
+- **Looking for newly installed tools costs 4 ms instead of 170 ms**, every 30 s
+  while automatic connecting is on. It asked the file system 12,000 questions per
+  pass on an ordinary Windows PATH and read every tool's configuration; now it
+  lists a PATH folder only when that folder has changed and reads configurations
+  only when a tool appeared. With the first point, a gateway at default settings
+  went from 33 to 1.3 million cycles per second over a minute.
+
 ## [0.3.2] - 2026-12-09
 
 Updating on Windows leaves open sessions alone, and `sensei mcp` waits with

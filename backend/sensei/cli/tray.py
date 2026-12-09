@@ -112,6 +112,7 @@ def run(port: int | None = None, open_browser: bool = True) -> int:
 
     from sensei.cli.serve import _frontend_dist
     from sensei.main import app
+    from sensei.server import Server
 
     if port:
         settings.port = port
@@ -128,12 +129,10 @@ def run(port: int | None = None, open_browser: bool = True) -> int:
 
         app.mount("/app", StaticFiles(directory=str(dist), html=True), name="webapp")
 
-    # `Server` rather than `uvicorn.run` so the tray can ask it to stop. run()
-    # installs signal handlers, which only works on the main thread — and the
-    # main thread here belongs to the icon.
+    # `Server` rather than `server.run` so the tray can ask it to stop. Off the
+    # main thread, which belongs to the icon, uvicorn installs no signal handlers.
     config = uvicorn.Config(app, host=settings.host, port=settings.port, log_level="warning")
-    server = uvicorn.Server(config)
-    server.install_signal_handlers = lambda: None  # type: ignore[method-assign]
+    server = Server(config)
 
     thread = threading.Thread(target=server.run, name="sensei-server", daemon=True)
     thread.start()
