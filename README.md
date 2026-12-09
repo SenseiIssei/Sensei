@@ -982,6 +982,9 @@ Issues and PRs welcome — [CONTRIBUTING.md](CONTRIBUTING.md) has the setup, and
 [ROADMAP.md](ROADMAP.md) is the plan: what comes next, in what order, why, and
 how to tell that it is done.
 
+Sensei is free and stays free. I build it after work. If it saved you tokens or
+time, you can buy me a coffee on [Ko-fi](https://ko-fi.com/senseiissei).
+
 <div align="center">
 <sub>MIT · built by <a href="https://github.com/SenseiIssei">@SenseiIssei</a></sub>
 </div>
