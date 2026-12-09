@@ -68,3 +68,20 @@ the bootloader waits with a blocking `waitpid` and costs nothing while idle.
 
 Earlier, cold starts of the v0.3.0 executable took 10.1 s, 15.7 s and 1.7 s,
 most likely the unpacking on a cold disk cache. The starts above were warm.
+
+### The published 0.3.1
+
+Downloaded from the [v0.3.1 release](https://github.com/SenseiIssei/Sensei/releases/tag/v0.3.1),
+checked against its `SHA256SUMS`, measured the same way on the same machine,
+median of five starts:
+
+| | `sensei-windows-x64.zip` (folder, as the installer ships it) | `sensei-windows-x64.exe` (one file) |
+|---|---|---|
+| private bytes after `initialize` | 25.9 MB | 26.1 MB |
+| plus the bootloader process | none | 1.4 MB |
+| total | 25.9 MB | 27.5 MB |
+| ready for `initialize` after | 0.20 s | 0.79 s |
+| CPU while idle, cycles per second | 0 | ~870,000 |
+
+The pytest log came back 86.1 % smaller from both (4,170 to 580 tokens). After
+the 70,088-token service log, the folder build held 29.4 MB.
