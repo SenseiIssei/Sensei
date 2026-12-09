@@ -59,6 +59,9 @@
   under emulation, where npm crashed during the 0.3.2 release and held back
   everything else in it. CI now builds and starts the images on both
   architectures too, so a broken arm64 image shows up before a release.
+- Markers no longer name an id to a model that has no tool to look it up with. That
+  was the case for a Claude subscription routed through the gateway without
+  Sensei's MCP server. With the server connected the ids stay.
 
 ## [0.3.2] - 2026-12-09
 

@@ -196,6 +196,13 @@ def tool_names(api: str, tools: list[Any]) -> set[str]:
     return names
 
 
+def can_retrieve(api: str, tools: list[Any]) -> bool:
+    """Does the client bring a tool of its own that resolves the id in a marker?"""
+    return any(
+        is_own_tool(name) and name.lower().endswith(TOOL_NAME) for name in tool_names(api, tools)
+    )
+
+
 def _args(raw: Any) -> dict[str, Any]:
     if isinstance(raw, dict):
         return raw
