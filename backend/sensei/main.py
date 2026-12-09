@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -8,7 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from sensei import __version__
+from sensei import __version__, background, logs
 from sensei.agents.memory import MemoryStore
 from sensei.agents.tools import ToolRegistry, retrieve_original_tool
 from sensei.compression.ccr import CCRStore
@@ -23,37 +22,19 @@ from sensei.security.csrf import HostGuard, OriginGuard
 from sensei.security.rate_limit import RateLimitMiddleware
 from sensei.security.sessions import SessionManager
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(name)s] %(levelname)s: %(message)s",
-)
-
-# Optional rotating file log for the background server.
-if settings.log_file:
-    from logging.handlers import RotatingFileHandler
-    from pathlib import Path as _Path
-
-    _Path(settings.log_file).expanduser().parent.mkdir(parents=True, exist_ok=True)
-    _fh = RotatingFileHandler(
-        settings.log_file, maxBytes=5_000_000, backupCount=3, encoding="utf-8"
-    )
-    _fh.setFormatter(logging.Formatter("%(asctime)s [%(name)s] %(levelname)s: %(message)s"))
-    for _name in ("", "uvicorn", "uvicorn.error", "uvicorn.access"):
-        logging.getLogger(_name).addHandler(_fh)
+logs.setup()
 logger = logging.getLogger(__name__)
 
 DESCRIPTION = "Self-hosted AI workspace that compresses prompts before they leave your machine"
 
 # Global session manager
 session_manager: SessionManager | None = None
-_purge_task: asyncio.Task | None = None
-_watch_task: asyncio.Task | None = None
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Initialize shared components on startup, tear them down on shutdown."""
-    global session_manager, _purge_task, _watch_task
+    global session_manager
     logger.info("Starting Sensei v%s...", __version__)
 
     # Load encrypted API keys from the vault into live settings.
@@ -85,40 +66,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     init_gateway_deps(content_router=content_router)
     init_stats_deps(ccr_store=ccr_store)
 
-    # Data auto-purge background loop.
-    if settings.purge_interval_minutes > 0:
-        from sensei.purge import purge_expired
-
-        async def _purge_loop() -> None:
-            while True:
-                try:
-                    purge_expired()
-                except Exception as exc:
-                    logger.debug("purge loop error: %s", exc)
-                await asyncio.sleep(max(60, settings.purge_interval_minutes * 60))
-
-        _purge_task = asyncio.create_task(_purge_loop())
-
-    # Watched-source change detection loop.
-    if settings.watch_check_interval_minutes > 0:
-        from sensei.watch import check_watches
-
-        async def _watch_loop() -> None:
-            while True:
-                await asyncio.sleep(max(60, settings.watch_check_interval_minutes * 60))
-                try:
-                    await check_watches()
-                except Exception as exc:
-                    logger.debug("watch loop error: %s", exc)
-
-        _watch_task = asyncio.create_task(_watch_loop())
-
-    # Notice AI tools that get installed, or first configured, after Sensei was
-    # set up. `setup-tools` runs once at install time, which is before the user
-    # has installed half of what they will end up using.
-    from sensei import autowire
-
-    autowire.start()
+    background.start()
 
     logger.info(
         "Sensei initialized — compression: %s, memory: %s, auth: %s, rate_limit: %s",
@@ -134,10 +82,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     if session_manager:
         expired = session_manager.cleanup_expired()
         logger.info("Cleaned up %d expired sessions", expired)
-    for task in (_purge_task, _watch_task):
-        if task:
-            task.cancel()
-    await autowire.stop()
+    await background.stop()
     from sensei.routers.gateway import close_clients
 
     await close_clients()
@@ -189,7 +134,7 @@ from sensei.routers.chat import router as chat_router
 from sensei.routers.conversations import router as conversations_router
 from sensei.routers.extract import router as extract_router
 from sensei.routers.gateway import router as gateway_router
-from sensei.routers.hooks import router as hooks_router
+from sensei.routers.hooks import HANDLERS as HOOK_HANDLERS
 from sensei.routers.maintenance import router as maintenance_router
 from sensei.routers.models import router as models_router
 from sensei.routers.rag import router as rag_router
@@ -218,7 +163,8 @@ app.include_router(webhook_router, prefix="/api")
 # http://<host>:<port>/v1 as a drop-in OpenAI base URL.
 app.include_router(gateway_router)
 # Tool-output hooks (Claude Code, Copilot CLI, Gemini CLI, Cursor, plugins).
-app.include_router(hooks_router)
+for _path, _handler in HOOK_HANDLERS.items():
+    app.add_api_route(_path, _handler, methods=["POST"], tags=["hooks"])
 
 
 @app.get("/")

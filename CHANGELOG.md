@@ -3,6 +3,14 @@
 ## [Unreleased]
 
 ### Changed
+- **The gateway needs 26 MB instead of 46 MB while it only serves hooks**, which
+  is how Claude Code, Copilot CLI and the plugins are connected by default, and
+  it is ready in 0.5 s instead of 1.0 s (`sensei up --no-browser`, Windows 11,
+  from source, private bytes). The dashboard, the API and the model gateway are
+  loaded by the first request for them, which takes about 0.6 s once. If model
+  traffic went through the gateway in the last seven days, or a browser is about
+  to open, they are loaded at startup as before. `uvicorn sensei.main:app`
+  (Docker, systemd) is unchanged.
 - **The gateway sleeps while it has nothing to do.** `sensei up`, `sensei tray`
   and `sensei mcp --transport ...` woke up ten times a second to see whether they
   should stop and to write a Date header nobody had asked for. Now stopping is

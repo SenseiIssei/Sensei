@@ -45,8 +45,10 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlparse
 
-from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
+# Starlette, not FastAPI: these are the only routes most gateways ever serve, and
+# FastAPI costs more memory than everything they need (see sensei/front.py).
+from starlette.requests import Request
+from starlette.responses import JSONResponse
 
 from sensei.compression.ccr import CCRStore
 from sensei.compression.router import CompressionResult, ContentRouter, ContentType
@@ -54,8 +56,6 @@ from sensei.config import settings
 from sensei.savings import get_savings_tracker
 
 logger = logging.getLogger(__name__)
-
-router = APIRouter(prefix="/hooks", tags=["hooks"])
 
 # A hook payload is one tool result. Anything larger is not worth parsing in
 # the request path of someone else's tool call.
@@ -328,7 +328,6 @@ def _claude_glob(response: dict[str, Any], done: list[Shrunk]) -> dict[str, Any]
     return {**response, "filenames": [*kept, note], "truncated": True}
 
 
-@router.post("/claude/post-tool-use")
 async def claude_post_tool_use(request: Request) -> JSONResponse:
     return await _guarded(request, _claude)
 
@@ -355,7 +354,6 @@ def _copilot(payload: dict[str, Any], _headers: Any) -> dict[str, Any]:
     return {"modifiedResult": {"resultType": "success", "textResultForLlm": s.text}}
 
 
-@router.post("/copilot/post-tool-use")
 async def copilot_post_tool_use(request: Request) -> JSONResponse:
     return await _guarded(request, _copilot)
 
@@ -376,6 +374,12 @@ def _generic(payload: dict[str, Any], headers: Any) -> dict[str, Any]:
     return {"text": s.text, "tokens_before": s.before, "tokens_after": s.after}
 
 
-@router.post("/compress")
 async def compress_text(request: Request) -> JSONResponse:
     return await _guarded(request, _generic)
+
+
+HANDLERS = {
+    "/hooks/claude/post-tool-use": claude_post_tool_use,
+    "/hooks/copilot/post-tool-use": copilot_post_tool_use,
+    "/hooks/compress": compress_text,
+}
