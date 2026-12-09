@@ -296,10 +296,10 @@ jobs:
           set -euo pipefail
           choco install innosetup --no-progress -y > /dev/null
           # The layout of the folder build (SENSEI_BUNDLE=onedir) the installer ships.
-          mkdir -p dist-dir/sensei/_internal
+          mkdir -p dist-dir/sensei/_internal-0.0.0
           printf 'MZ' > dist-dir/sensei/sensei.exe
           printf 'MZ' > dist-dir/sensei/senseiw.exe
-          printf 'x' > dist-dir/sensei/_internal/base_library.zip
+          printf 'x' > dist-dir/sensei/_internal-0.0.0/base_library.zip
           "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" //Qp //DAppVersion=0.0.0 packaging/sensei.iss
 
   # A single required check to point branch protection at, so adding a matrix

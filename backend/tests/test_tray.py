@@ -137,6 +137,37 @@ class TestInstallerScript:
             if line.startswith("  #define SourceExe"):
                 assert "..\\dist-app" in line, line.strip()
 
+    def test_an_update_leaves_open_sessions_running(self, script: str) -> None:
+        """`CloseApplications=force` ended the `sensei mcp` of every open editor
+        session, and Claude Code does not start a lost one again by itself."""
+        assert "\nCloseApplications=no\n" in script
+        assert "sensei.exe /F" not in script
+        files = script.split("\n[Files]\n", 1)[1].split("\n[", 1)[0]
+        for name in ("sensei.exe", "senseiw.exe"):
+            assert f"BeforeInstall: MoveAside('{name}')" in files
+        # Into a folder of its own, with the copy launcher.py reads from.
+        assert 'DestDir: "{app}\\{#Library}"' in files
+        assert 'DestName: "sensei.bundle"' in files
+
+    def test_old_versions_go_only_when_nothing_uses_them(self, script: str) -> None:
+        code = script.split("\n[Code]\n", 1)[1]
+        remove = code.split("procedure RemoveUnusedVersions", 1)[1].split("\nend;", 1)[0]
+        assert "not InUse(App + Found.Name)" in remove
+        assert "'{#Library}'" in remove
+        assert "[InstallDelete]" not in script
+
+    def test_the_tray_is_stopped_before_files_are_replaced(self, script: str) -> None:
+        """It serves the old version until it is restarted, and Restart Manager
+        never could close it: it has no window. Found by path, so that another
+        copy of Sensei on the machine is left alone."""
+        code = script.split("\n[Code]\n", 1)[1]
+        prepare = code.split("function PrepareToInstall", 1)[1].split("\nend;", 1)[0]
+        assert "StopTray;" in prepare
+        stop = code.split("procedure StopTray", 1)[1].split("\nend;", 1)[0]
+        assert "ExecutablePath" in stop
+        uninstall = code.split("procedure CurUninstallStepChanged", 1)[1]
+        assert "StopTray;" in uninstall
+
     def test_wiring_the_tools_is_a_choice(self, script: str) -> None:
         """Editing other programs' configuration is not something an installer
         should do without being asked."""
@@ -151,3 +182,39 @@ def test_the_bundle_leaves_setuptools_out() -> None:
     excludes = spec.read_text(encoding="utf-8").split("excludes=[", 1)[1].split("]", 1)[0]
     for name in ("setuptools", "_distutils_hack", "pkg_resources"):
         assert f'"{name}"' in excludes
+
+
+class TestRunningThroughAnUpdate:
+    """The installer swaps sensei.exe under a running `sensei mcp`."""
+
+    def _archive(self, monkeypatch, tmp_path: Path, exe: str, bundle: bool) -> str:
+        import importlib.util
+        import sys
+        import types
+
+        spec = importlib.util.spec_from_file_location("launcher", ISS.with_name("launcher.py"))
+        assert spec and spec.loader
+        launcher = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(launcher)
+
+        if bundle:
+            (tmp_path / "sensei.bundle").write_bytes(b"")
+        archive = types.SimpleNamespace(_filename="by path")
+        importers = types.SimpleNamespace(pyz_archive=archive)
+        monkeypatch.setitem(sys.modules, "pyimod02_importers", importers)
+        monkeypatch.setattr(sys, "frozen", True, raising=False)
+        monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path), raising=False)
+        monkeypatch.setattr(sys, "executable", str(tmp_path / exe))
+        launcher._survive_update()
+        return archive._filename
+
+    def test_code_comes_from_the_copy_no_update_replaces(self, monkeypatch, tmp_path) -> None:
+        got = self._archive(monkeypatch, tmp_path, "sensei.exe", bundle=True)
+        assert got == str(tmp_path / "sensei.bundle")
+
+    def test_a_portable_copy_is_left_as_it_is(self, monkeypatch, tmp_path) -> None:
+        assert self._archive(monkeypatch, tmp_path, "sensei.exe", bundle=False) == "by path"
+
+    def test_the_tray_has_its_own_code(self, monkeypatch, tmp_path) -> None:
+        """senseiw.exe is another file with other offsets."""
+        assert self._archive(monkeypatch, tmp_path, "senseiw.exe", bundle=True) == "by path"

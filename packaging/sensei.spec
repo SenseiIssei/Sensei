@@ -8,7 +8,7 @@
 # Output: dist/sensei.exe
 #
 # With SENSEI_BUNDLE=onedir it builds a folder instead: dist/sensei/ with
-# sensei.exe, senseiw.exe and _internal/. The Windows installer and the .zip
+# sensei.exe, senseiw.exe and _internal-<version>/. The Windows installer and the .zip
 # ship that. A one-file executable is two processes: a bootloader that unpacks
 # Python into a temp directory on every start and then waits for the real
 # program, and on Windows PyInstaller 6 waits by polling it ten times a second.
@@ -16,6 +16,7 @@
 # thing still using CPU. The folder has one process, nothing to unpack and
 # nothing polling. The bare .exe stays one file for winget's portable install.
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -103,6 +104,14 @@ _icon = here / "sensei.ico"
 
 _onedir = os.environ.get("SENSEI_BUNDLE", "").lower() == "onedir"
 
+# The version is in the name so that an update can put a new folder next to the
+# old one. Every open editor session runs a `sensei mcp` out of it, and Windows
+# neither replaces files in use nor would those sessions survive it.
+_version = re.search(
+    r'^__version__ = "(.+?)"', (repo / "backend/sensei/__init__.py").read_text("utf-8"), re.M
+).group(1)
+_library = f"_internal-{_version}"
+
 
 def _binary(name, console):
     if _onedir:
@@ -112,6 +121,7 @@ def _binary(name, console):
             [],
             exclude_binaries=True,
             name=name,
+            contents_directory=_library,
             console=console,
             disable_windowed_traceback=False,
             upx=True,
@@ -149,5 +159,5 @@ exew = _binary("senseiw", console=False)
 
 if _onedir:
     # Both executables in one folder, sharing one copy of Python and the
-    # libraries in _internal/.
+    # libraries in _internal-<version>/.
     coll = COLLECT(exe, exew, a.binaries, a.datas, upx=True, name="sensei")

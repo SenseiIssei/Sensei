@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Fixed
+- **Updating on Windows no longer ends Sensei in every open session.** The
+  installer closed all `sensei mcp` processes, and Claude Code does not start a
+  lost stdio server again by itself: `sensei_retrieve` was gone until the session
+  was restarted. Now open sessions keep the version they started with, new ones
+  get the new version under the same path, and the next update removes the files
+  nobody uses any more. Sessions of 0.3.1 keep `sensei_retrieve` and
+  `sensei_compress` through this first update; only `sensei_stats` needs a
+  restart there.
+- Uninstalling stops only the tray of the copy being removed, not every
+  `senseiw.exe` on the machine, and also removes `sensei.log`.
+- `sensei setup-tools --status` and other output no longer fail with
+  `UnicodeEncodeError` when piped on Windows.
+
 ### Changed
 - **`sensei mcp` waits with 15 MB instead of 26 MB**, ready in 0.08 s instead of
   0.2 s (Windows folder build, Windows 11, private bytes after `initialize`).
