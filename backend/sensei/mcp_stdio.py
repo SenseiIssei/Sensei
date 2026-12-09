@@ -39,7 +39,6 @@ INVALID_PARAMS = -32602
 
 # What the SDK's server advertised, so a client sees no difference.
 CAPABILITIES: dict[str, Any] = {
-    "experimental": {},
     "prompts": {"listChanged": False},
     "resources": {"listChanged": False, "subscribe": False},
     "tools": {"listChanged": False},

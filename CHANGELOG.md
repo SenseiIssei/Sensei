@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Changed
+- The MCP SDK is now 2.3 (was below 2.3). The cap was there for GitHub Copilot
+  CLI, which turned out to work with it. `sensei mcp` follows the SDK in no
+  longer sending an empty `experimental` capability.
+
 ## [0.3.2] - 2026-12-09
 
 Updating on Windows leaves open sessions alone, and `sensei mcp` waits with
