@@ -24,7 +24,8 @@ async def _purge_loop() -> None:
 
     while True:
         try:
-            purge_expired()
+            # It looks at every stored original: a pause others should not feel.
+            await asyncio.to_thread(purge_expired)
         except Exception as exc:
             logger.debug("purge loop error: %s", exc)
         await asyncio.sleep(max(60, settings.purge_interval_minutes * 60))
