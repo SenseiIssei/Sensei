@@ -23,6 +23,11 @@
   ready in 0.5 s instead of 1.1 s (from source, Windows 11). Handshake, tool
   list and results are the same as before. The SDK is still used for the HTTP
   transports, when other MCP servers are proxied, and with `SENSEI_MCP_SDK=1`.
+- **Settings are read without pydantic-settings**, by a small reader in the
+  standard library that takes the same environment variables and `.env` syntax
+  and rejects the same bad values. That takes `sensei mcp` further down to
+  20 MB, ready in 0.17 s, and drops `pydantic-settings` and `python-dotenv`
+  from the dependencies.
 
 ### Fixed
 

@@ -221,7 +221,7 @@ class TestWhenTheSdkIsStillUsed:
         monkeypatch.setenv("SENSEI_MCP_SDK", "1")
         assert not mcp_stdio.usable()
 
-    def test_serving_does_not_import_it(self, tmp_path):
+    def test_serving_imports_neither_it_nor_pydantic(self, tmp_path):
         code = (
             "import io, json, sys\n"
             "from sensei import mcp_stdio\n"
@@ -232,7 +232,8 @@ class TestWhenTheSdkIsStillUsed:
             "out = io.BytesIO()\n"
             "mcp_stdio.serve(io.BytesIO(b''.join(json.dumps(m).encode() + b'\\n' for m in msgs)), out)\n"
             "assert len(out.getvalue().splitlines()) == 3\n"
-            "print(sorted(m for m in sys.modules if m == 'mcp' or m.startswith('mcp.')))\n"
+            "heavy = {'mcp', 'pydantic', 'pydantic_core', 'pydantic_settings', 'asyncio'}\n"
+            "print(sorted({m.split('.')[0] for m in sys.modules} & heavy))\n"
         )
         env = {**os.environ, "USERPROFILE": str(tmp_path), "HOME": str(tmp_path)}
         out = subprocess.run(  # noqa: S603 - our own interpreter and code

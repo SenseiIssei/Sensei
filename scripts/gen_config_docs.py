@@ -2,7 +2,7 @@
 """Generate docs/configuration.md from the Settings model.
 
 Hand-written config docs drift the moment someone adds a field. This reads the
-real pydantic model, so the reference is generated from the thing that actually
+real Settings class, so the reference is generated from the thing that actually
 governs behaviour.
 
     python scripts/gen_config_docs.py           # write the file
@@ -56,11 +56,11 @@ def _render_default(value: object) -> str:
 
 
 def build() -> str:
-    fields = Settings.model_fields
+    fields = Settings.defaults()
     grouped: dict[str, list[tuple[str, object, str]]] = {}
-    for name, field in fields.items():
+    for name, default in fields.items():
         env = f"SENSEI_{name.upper()}"
-        grouped.setdefault(_section_for(name), []).append((env, field.default, name))
+        grouped.setdefault(_section_for(name), []).append((env, default, name))
 
     lines = [
         "# Configuration",
@@ -141,7 +141,7 @@ def main() -> int:
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(generated, encoding="utf-8")
-    print(f"Wrote {OUT.relative_to(REPO)} ({len(Settings.model_fields)} settings)")
+    print(f"Wrote {OUT.relative_to(REPO)} ({len(Settings.defaults())} settings)")
     return 0
 
 
