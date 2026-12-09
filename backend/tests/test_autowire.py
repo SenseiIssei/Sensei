@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
+import sys
+import time
 from dataclasses import replace
 from pathlib import Path
 
@@ -17,6 +21,11 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(integrations, "SENSEI_HOME", tmp_path)
     monkeypatch.setattr(integrations, "MANIFEST_PATH", tmp_path / "manifest.json")
     return tmp_path
+
+
+def _fake_machine(monkeypatch: pytest.MonkeyPatch, installed: set[str], wired: set[str]) -> None:
+    monkeypatch.setattr(integrations, "status", _fake_status(installed, wired))
+    monkeypatch.setattr(integrations, "anything_new", lambda known: bool(installed - known))
 
 
 def _fake_status(installed: set[str], wired: set[str]):
@@ -42,7 +51,7 @@ class TestNoticingNewTools:
         """The case this exists for: the installer ran, and Cursor was installed
         the following week."""
         calls: list[set[str]] = []
-        monkeypatch.setattr(integrations, "status", _fake_status(installed=set(), wired=set()))
+        _fake_machine(monkeypatch, installed=set(), wired=set())
         monkeypatch.setattr(
             integrations,
             "apply_all",
@@ -53,7 +62,7 @@ class TestNoticingNewTools:
         await watcher.scan(first=True)
         assert calls == [], "nothing was installed, so nothing to do"
 
-        monkeypatch.setattr(integrations, "status", _fake_status(installed={"cursor"}, wired=set()))
+        _fake_machine(monkeypatch, installed={"cursor"}, wired=set())
         await watcher.scan()
         assert calls == [{"cursor"}]
 
@@ -65,9 +74,7 @@ class TestNoticingNewTools:
         not idempotence, it is mtime churn — and it would make every one of the
         user's config files look permanently modified."""
         calls: list[set[str]] = []
-        monkeypatch.setattr(
-            integrations, "status", _fake_status(installed={"cursor"}, wired={"cursor"})
-        )
+        _fake_machine(monkeypatch, installed={"cursor"}, wired={"cursor"})
         monkeypatch.setattr(integrations, "apply_all", lambda **kw: calls.append(kw["only"]) or [])
 
         watcher = autowire.Watcher(interval=0.01)
@@ -204,3 +211,64 @@ class TestDisconnectingMeansSomething:
             json.dumps({"version": 1, "entries": []}), encoding="utf-8"
         )
         assert integrations.declined() == set()
+
+
+class TestLookingIsCheap:
+    """The pass runs all day, so what it costs matters as much as what it finds."""
+
+    @pytest.mark.anyio
+    async def test_configs_are_not_read_while_nothing_is_new(
+        self, home: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _fake_machine(monkeypatch, installed={"cursor"}, wired={"cursor"})
+        watcher = autowire.Watcher(interval=0.01)
+        await watcher.scan(first=True)
+
+        def unexpected() -> None:
+            raise AssertionError("read every tool's configuration again")
+
+        monkeypatch.setattr(integrations, "status", unexpected)
+        assert await watcher.scan() == []
+
+    def _program(self, folder: Path, name: str) -> None:
+        path = folder / (f"{name}.EXE" if sys.platform == "win32" else name)
+        path.write_bytes(b"")
+        path.chmod(0o755)
+
+    def test_path_lookup_answers_like_which(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        one, two = tmp_path / "one", tmp_path / "two"
+        one.mkdir()
+        two.mkdir()
+        self._program(two, "codex")
+        (one / "claude").mkdir()  # a folder of that name is not the program
+        monkeypatch.setenv("PATH", os.pathsep.join([str(one), str(tmp_path / "gone"), str(two)]))
+        monkeypatch.chdir(tmp_path)
+
+        which = integrations.path_lookup()
+        for name in ("codex", "claude", "gemini", "python"):
+            assert which(name) == shutil.which(name)
+        assert which("codex")
+
+    def test_a_program_installed_later_is_found(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("PATH", str(tmp_path))
+        monkeypatch.chdir(tmp_path)
+        long_ago = time.time() - 3600
+        os.utime(tmp_path, (long_ago, long_ago))
+        assert integrations.path_lookup()("codex") is None
+        self._program(tmp_path, "codex")
+        assert integrations.path_lookup()("codex")
+
+    def test_an_unchanged_folder_is_listed_once(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("PATH", str(tmp_path))
+        monkeypatch.chdir(tmp_path)
+        long_ago = time.time() - 3600
+        os.utime(tmp_path, (long_ago, long_ago))
+        integrations.path_lookup()
+        monkeypatch.setattr(integrations.os, "listdir", lambda _: pytest.fail("listed again"))
+        integrations.path_lookup()

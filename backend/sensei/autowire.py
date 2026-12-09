@@ -8,9 +8,10 @@ month. Every one of those is a tool that silently never routes through the
 gateway, and the symptom is not an error — it is a savings figure that stays
 lower than it should with nothing anywhere saying why.
 
-So the check runs on a timer for as long as the server is up. It is cheap: a
-handful of `shutil.which` calls and `Path.exists` checks, a few milliseconds,
-against a poll interval measured in tens of seconds.
+So the check runs on a timer for as long as the server is up. Only the first
+pass reads every tool's configuration. After that the one thing that calls for
+action is a tool that was not there before, and looking for that costs a few
+milliseconds against a poll interval measured in tens of seconds.
 
 Three rules keep it from being intrusive:
 
@@ -53,12 +54,17 @@ class Watcher:
     # there at startup is just the status quo.
     _known: set[str] = field(default_factory=set)
 
+    def _worth_a_scan(self, first: bool) -> bool:
+        # Permission is checked on every pass, not once at startup: the choice
+        # lives in the manifest and can change while the server runs (the
+        # installer writes it, the tray and the dashboard toggle it).
+        return integrations.auto_connect_allowed() and (
+            first or integrations.anything_new(self._known)
+        )
+
     async def scan(self, *, first: bool = False) -> list[str]:
         """One pass. Returns the ids wired by this pass."""
-        # Checked on every pass, not once at startup: the choice lives in the
-        # manifest and can change while the server runs (the installer writes
-        # it, the tray and the dashboard toggle it).
-        if not await asyncio.to_thread(integrations.auto_connect_allowed):
+        if not await asyncio.to_thread(self._worth_a_scan, first):
             return []
         # Detection touches the filesystem, and applying it writes files. Both
         # are blocking, and the event loop here is also serving the gateway.
@@ -93,6 +99,7 @@ class Watcher:
             try:
                 await self.scan(first=first)
                 self.last_error = None
+                first = False
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
@@ -102,7 +109,6 @@ class Watcher:
                 # and keeps going.
                 self.last_error = str(exc)
                 logger.warning("Auto-connect scan failed: %s", exc)
-            first = False
             self.scans += 1
             await asyncio.sleep(self.interval)
 

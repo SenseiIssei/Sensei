@@ -56,12 +56,15 @@ import stat
 import subprocess
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from sensei.config import settings
+
+# `shutil.which`, or something that answers like it.
+Which = Callable[[str], str | None]
 
 # ── Where Sensei keeps its own bookkeeping ──────────────────────────────────
 
@@ -1273,8 +1276,8 @@ class Integration:
         """Every config file the main part might be reading, current one first."""
         return self.all_parts()[0].targets()
 
-    def detect(self) -> bool:
-        if any(shutil.which(b) for b in self.binaries):
+    def detect(self, which: Which | None = None) -> bool:
+        if any((which or shutil.which)(b) for b in self.binaries):
             return True
         for part in self.all_parts():
             if part.only_if_present:
@@ -1744,8 +1747,8 @@ class BlockIntegration:
     options: tuple[str, ...] = ()
     processes: tuple[str, ...] = ()
 
-    def detect(self) -> bool:
-        if any(shutil.which(b) for b in self.binaries):
+    def detect(self, which: Which | None = None) -> bool:
+        if any((which or shutil.which)(b) for b in self.binaries):
             return True
         target = self.path()
         return target.exists() or _is_tool_dir(target.parent)
@@ -2466,15 +2469,74 @@ def _is_wired(integration: Integration | BlockIntegration, ep: Endpoints) -> boo
         return False
 
 
+_PATH_SEEN: dict[str, tuple[int, frozenset[str]]] = {}
+
+
+def path_lookup() -> Which:
+    """`shutil.which` for all our binaries at once.
+
+    `which` asks the file system about every PATH directory times every
+    executable extension, for each name. For the registry on an ordinary
+    Windows PATH that was 12,000 lookups and 170 ms. Listing each directory once
+    answers all of them, and a directory whose modification time has not moved
+    has no new entries, so it is not even listed again. `which` still has the
+    last word on a name that is there.
+    """
+    wanted = frozenset(b.lower() for i in _everything() for b in i.binaries)
+    # An empty entry means the working directory, which Windows always searches.
+    folders = [f or os.curdir for f in os.environ.get("PATH", os.defpath).split(os.pathsep)]
+    if sys.platform == "win32":
+        folders.append(os.curdir)
+
+    present: set[str] = set()
+    seen: dict[str, tuple[int, frozenset[str]]] = {}
+    for folder in dict.fromkeys(folders):
+        key = os.path.abspath(folder)
+        try:
+            changed = os.stat(key).st_mtime_ns
+        except OSError:
+            continue
+        before = _PATH_SEEN.get(key)
+        if before and before[0] == changed:
+            found = before[1]
+        else:
+            try:
+                entries = {n.lower() for n in os.listdir(key)}
+                # With and without extension: `claude` is claude.exe or claude.cmd.
+                found = wanted & (entries | {os.path.splitext(n)[0] for n in entries})
+            except OSError:
+                found = wanted  # not listable, so let `which` look
+        # Changed this very moment: the clock may be too coarse to show the next
+        # change, so look again next time.
+        seen[key] = (changed if time.time_ns() - changed > 2_000_000_000 else -1, found)
+        present |= found
+    _PATH_SEEN.clear()
+    _PATH_SEEN.update(seen)
+
+    def which(name: str) -> str | None:
+        absent = name.lower() in wanted - present
+        return None if absent else shutil.which(name)
+
+    return which
+
+
+def _everything() -> tuple[Integration | BlockIntegration, ...]:
+    return (*REGISTRY, *BLOCK_REGISTRY)
+
+
+def anything_new(known: Collection[str]) -> bool:
+    """Is a tool installed that is not in `known`? Much cheaper than `status`."""
+    which = path_lookup()
+    return any(i.id not in known and i.detect(which) for i in _everything())
+
+
 def status(
     host: str | None = None, port: int | None = None
 ) -> list[tuple[Integration | BlockIntegration, bool, bool]]:
     """(integration, installed, wired) for everything in both registries."""
     ep = endpoints(host, port)
-    out: list[tuple[Integration | BlockIntegration, bool, bool]] = []
-    for integration in (*REGISTRY, *BLOCK_REGISTRY):
-        out.append((integration, integration.detect(), _is_wired(integration, ep)))
-    return out
+    which = path_lookup()
+    return [(i, i.detect(which), _is_wired(i, ep)) for i in _everything()]
 
 
 # ── "Needs restart" ─────────────────────────────────────────────────────────
@@ -2600,9 +2662,10 @@ def describe(host: str | None = None, port: int | None = None) -> list[dict[str,
     manifest = _read_manifest()
     opted_out = declined()
     procs = running_processes()
+    which = path_lookup()
     rows: list[dict[str, Any]] = []
-    for integration in (*REGISTRY, *BLOCK_REGISTRY):
-        installed = integration.detect()
+    for integration in _everything():
+        installed = integration.detect(which)
         wired = _is_wired(integration, ep)
         routed = False
         if integration.id == "claude-code":
