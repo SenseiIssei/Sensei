@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-09
+
+The release that fixes what an audit of 0.3.0 found, and makes `sensei mcp`
+small: 26 MB instead of 65 MB on Windows, ready in 0.18 s, no CPU while idle.
+
 ### Worth knowing before you update
 
 - **What you type and paste is no longer rewritten**, and neither is the system
