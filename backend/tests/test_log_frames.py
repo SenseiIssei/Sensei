@@ -149,3 +149,19 @@ class TestPlainLogsAreUnaffected:
         out = LogCompressor().compress(log)
         assert "lines omitted" in out
         assert "ERROR queue depth exceeded" in out
+
+
+def test_german_error_lines_are_important() -> None:
+    """MSVC, MSBuild and PowerShell print in the language of the system."""
+    lines = [f"2026-10-16 12:00:00 INFO request {i} from host{i} took {i} ms" for i in range(200)]
+    told = {
+        60: "main.cpp(12): schwerwiegender Fehler C1083: Datei kann nicht geoeffnet werden",
+        110: "main.cpp(40): Warnung C4100: unreferenzierter Parameter",
+        150: "Der Buildvorgang ist fehlgeschlagen.",
+    }
+    for at, line in told.items():
+        lines[at] = line
+    out = LogCompressor().compress("\n".join(lines))
+    assert len(out) < len("\n".join(lines)) / 2
+    for line in told.values():
+        assert line in out
