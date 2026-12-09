@@ -33,7 +33,9 @@ What this says:
 
 The MCP server itself, measured with
 [lean-agent](https://github.com/SenseiIssei/lean-agent)'s `measure.ps1` while
-idle: 63 MB private bytes, 0 % CPU, 0 CPU cycles per second. Three starts on
+idle: 63 MB private bytes, 0 % CPU, 0 CPU cycles per second. Since then
+`sensei mcp` answers stdio without the MCP Python SDK; from source that took it
+from 64 MB to 30 MB after `initialize`, still 0 cycles while idle. Three starts on
 the same machine answered `initialize` after 10.1 s, 15.7 s and 1.7 s. The
 Windows release is a single-file executable that unpacks itself on every start,
 which is the likely cause of the slow ones.

@@ -154,6 +154,136 @@ def _page(text: str, offset: int, limit: int) -> tuple[str, int | None]:
     return text[offset:end], end
 
 
+# ── The tools themselves ──────────────────────────────────────────────────
+# Plain functions with no MCP SDK in sight: `build_server` registers them on the
+# SDK's server, and `sensei.mcp_stdio` serves them over stdio without the SDK.
+# Descriptions live here so both paths say exactly the same thing.
+
+COMPRESS_DESCRIPTION = (
+    "Compress a text, with a ccr_id that sensei_retrieve exchanges for the "
+    "exact original. How much it saves depends on the content: a lot on "
+    "logs, JSON and repetitive output, nothing on prose. Not for text that "
+    "is already in the conversation."
+)
+RETRIEVE_DESCRIPTION = (
+    "Get back the exact original text for a ccr_id returned by "
+    "sensei_compress or sensei_call_tool. Use this whenever the "
+    "compressed form seems to be missing something you need — never "
+    "guess at what was removed. Long texts can be read in pages with "
+    "offset and max_chars."
+)
+STATS_DESCRIPTION = "How many tokens Sensei has saved, and the estimated cost avoided."
+
+
+def read_file_description(roots: list[Path]) -> str:
+    return (
+        "Read a large text file compressed: logs, JSON, CSV, command output "
+        "you want to read, not code you will edit. A long one arrives as a "
+        "first page plus a ccr_id for sensei_retrieve. Only inside: "
+        + ", ".join(str(r) for r in roots)
+    )
+
+
+def server_instructions(roots: list[Path], *, proxying: bool = False) -> str:
+    return (
+        INSTRUCTIONS
+        + (FILE_INSTRUCTIONS if roots else "")
+        + (PROXY_INSTRUCTIONS if proxying else "")
+    )
+
+
+def compress_text(text: str, content_type: str | None = None) -> str:
+    """sensei_compress: compress a block of text, report what it saved."""
+    if not text:
+        return json.dumps({"error": "nothing to compress"})
+
+    router, _ = _pipeline()
+
+    forced: ContentType | None = None
+    if content_type:
+        try:
+            forced = ContentType(content_type.lower())
+        except ValueError:
+            valid = ", ".join(t.value for t in ContentType)
+            return json.dumps(
+                {"error": f"unknown content_type {content_type!r}; use one of: {valid}"}
+            )
+
+    # Not recorded as a saving. The model wrote this text out as an argument
+    # and paid for it in output tokens before we saw it: whatever comes back,
+    # nothing was saved, and counting it made the total a little less true
+    # with every call.
+    result = router.compress(text, force_type=forced)
+
+    # Not ASCII-escaped: that would turn one CJK character into six.
+    return json.dumps(
+        {
+            "compressed": result.compressed,
+            "ccr_id": result.ccr_id,
+            "content_type": result.content_type.value,
+            "original_tokens": result.original_tokens,
+            "compressed_tokens": result.compressed_tokens,
+            "tokens_saved": result.tokens_saved,
+            "percent_saved": round((1 - result.ratio) * 100, 1),
+        },
+        ensure_ascii=False,
+    )
+
+
+def read_file_text(path: str, roots: list[Path]) -> str:
+    """sensei_read_file: read a file inside a root, compressed and paged."""
+    content, error = _read_file(path, roots)
+    if content is None:
+        return json.dumps({"error": error}, ensure_ascii=False)
+    # Code and configuration stay byte-exact: it may be edited after all.
+    return _compressed_page(content, edit_safe=True, label="MCP")
+
+
+def retrieve_text(
+    ccr_id: str,
+    offset: int = 0,
+    max_chars: int | None = None,
+    view: str = "original",
+) -> str:
+    """sensei_retrieve: the stored text for an id, whole or one page of it."""
+    text = _lookup(ccr_id, compressed=view == "compressed")
+    if text is None:
+        return json.dumps(
+            {
+                "error": f"no entry for {ccr_id!r}",
+                "hint": (
+                    "Entries expire after SENSEI_CCR_TTL_HOURS (default 24) "
+                    "and are dropped when the cache is purged."
+                ),
+            }
+        )
+    if max_chars is not None and max_chars <= 0:
+        return json.dumps({"error": "max_chars must be a positive number"})
+    if not offset and max_chars is None:
+        return text
+    page, next_offset = _page(text, offset, max_chars or len(text))
+    if next_offset is None:
+        return page
+    return (
+        f"{page}\n[sensei: {next_offset:,} of {len(text):,} chars shown. Continue with "
+        f'sensei_retrieve(ccr_id="{ccr_id}", offset={next_offset}, view="{view}")]'
+    )
+
+
+def stats_text() -> str:
+    """sensei_stats: current compression totals."""
+    from sensei.savings import get_savings_tracker
+
+    _, store = _pipeline()
+    return json.dumps(
+        {
+            "version": __version__,
+            "savings": get_savings_tracker().snapshot(),
+            "ccr_cache": store.stats(),
+        }
+    )
+
+
 PROXY_INSTRUCTIONS = """
 
 Other MCP servers are available through Sensei: call `sensei_find_tools` with a
@@ -197,20 +327,11 @@ def build_server(hub: Any | None = None, *, local_files: bool = True) -> Any:
     proxying = bool(hub.servers)
 
     roots = file_roots() if local_files else []
-    instructions = INSTRUCTIONS + (FILE_INSTRUCTIONS if roots else "")
-    mcp = server_class(
-        name="sensei", instructions=instructions + (PROXY_INSTRUCTIONS if proxying else "")
-    )
+    mcp = server_class(name="sensei", instructions=server_instructions(roots, proxying=proxying))
 
-    @mcp.tool(
-        name="sensei_compress",
-        description=(
-            "Compress a text, with a ccr_id that sensei_retrieve exchanges for the "
-            "exact original. How much it saves depends on the content: a lot on "
-            "logs, JSON and repetitive output, nothing on prose. Not for text that "
-            "is already in the conversation."
-        ),
-    )
+    # The SDK builds each tool's input schema from the signature and docstring
+    # below, so those stay here; the work is done by the shared functions.
+    @mcp.tool(name="sensei_compress", description=COMPRESS_DESCRIPTION)
     def sensei_compress(text: str, content_type: str | None = None) -> str:
         """Compress a block of text.
 
@@ -219,74 +340,20 @@ def build_server(hub: Any | None = None, *, local_files: bool = True) -> Any:
             content_type: force a compressor instead of detecting one:
                 json, code, logs or text. Leave unset unless detection is wrong.
         """
-        if not text:
-            return json.dumps({"error": "nothing to compress"})
-
-        router, _ = _pipeline()
-
-        forced: ContentType | None = None
-        if content_type:
-            try:
-                forced = ContentType(content_type.lower())
-            except ValueError:
-                valid = ", ".join(t.value for t in ContentType)
-                return json.dumps(
-                    {"error": f"unknown content_type {content_type!r}; use one of: {valid}"}
-                )
-
-        # Not recorded as a saving. The model wrote this text out as an argument
-        # and paid for it in output tokens before we saw it: whatever comes back,
-        # nothing was saved, and counting it made the total a little less true
-        # with every call.
-        result = router.compress(text, force_type=forced)
-
-        # Not ASCII-escaped: that would turn one CJK character into six.
-        return json.dumps(
-            {
-                "compressed": result.compressed,
-                "ccr_id": result.ccr_id,
-                "content_type": result.content_type.value,
-                "original_tokens": result.original_tokens,
-                "compressed_tokens": result.compressed_tokens,
-                "tokens_saved": result.tokens_saved,
-                "percent_saved": round((1 - result.ratio) * 100, 1),
-            },
-            ensure_ascii=False,
-        )
+        return compress_text(text, content_type)
 
     if roots:
 
-        @mcp.tool(
-            name="sensei_read_file",
-            description=(
-                "Read a large text file compressed: logs, JSON, CSV, command output "
-                "you want to read, not code you will edit. A long one arrives as a "
-                "first page plus a ccr_id for sensei_retrieve. Only inside: "
-                + ", ".join(str(r) for r in roots)
-            ),
-        )
+        @mcp.tool(name="sensei_read_file", description=read_file_description(roots))
         def sensei_read_file(path: str) -> str:
             """Read and compress a file.
 
             Args:
                 path: absolute path of the text file.
             """
-            content, error = _read_file(path, roots)
-            if content is None:
-                return json.dumps({"error": error}, ensure_ascii=False)
-            # Code and configuration stay byte-exact: it may be edited after all.
-            return _compressed_page(content, edit_safe=True, label="MCP")
+            return read_file_text(path, roots)
 
-    @mcp.tool(
-        name="sensei_retrieve",
-        description=(
-            "Get back the exact original text for a ccr_id returned by "
-            "sensei_compress or sensei_call_tool. Use this whenever the "
-            "compressed form seems to be missing something you need — never "
-            "guess at what was removed. Long texts can be read in pages with "
-            "offset and max_chars."
-        ),
-    )
+    @mcp.tool(name="sensei_retrieve", description=RETRIEVE_DESCRIPTION)
     def sensei_retrieve(
         ccr_id: str,
         offset: int = 0,
@@ -301,45 +368,12 @@ def build_server(hub: Any | None = None, *, local_files: bool = True) -> Any:
             max_chars: page size; omit to get everything from offset on.
             view: "original" (exact bytes) or "compressed" (the shorter form).
         """
-        text = _lookup(ccr_id, compressed=view == "compressed")
-        if text is None:
-            return json.dumps(
-                {
-                    "error": f"no entry for {ccr_id!r}",
-                    "hint": (
-                        "Entries expire after SENSEI_CCR_TTL_HOURS (default 24) "
-                        "and are dropped when the cache is purged."
-                    ),
-                }
-            )
-        if max_chars is not None and max_chars <= 0:
-            return json.dumps({"error": "max_chars must be a positive number"})
-        if not offset and max_chars is None:
-            return text
-        page, next_offset = _page(text, offset, max_chars or len(text))
-        if next_offset is None:
-            return page
-        return (
-            f"{page}\n[sensei: {next_offset:,} of {len(text):,} chars shown. Continue with "
-            f'sensei_retrieve(ccr_id="{ccr_id}", offset={next_offset}, view="{view}")]'
-        )
+        return retrieve_text(ccr_id, offset, max_chars, view)
 
-    @mcp.tool(
-        name="sensei_stats",
-        description="How many tokens Sensei has saved, and the estimated cost avoided.",
-    )
+    @mcp.tool(name="sensei_stats", description=STATS_DESCRIPTION)
     def sensei_stats() -> str:
         """Current compression totals."""
-        from sensei.savings import get_savings_tracker
-
-        _, store = _pipeline()
-        return json.dumps(
-            {
-                "version": __version__,
-                "savings": get_savings_tracker().snapshot(),
-                "ccr_cache": store.stats(),
-            }
-        )
+        return stats_text()
 
     if proxying:
         _add_proxy_tools(mcp, hub)
@@ -633,6 +667,10 @@ def run(
         print(http_token() or "")
         return 0
     if transport == "stdio":
+        from sensei import mcp_stdio
+
+        if mcp_stdio.usable():
+            return mcp_stdio.serve()
         build_server().run(transport="stdio")
         return 0
 

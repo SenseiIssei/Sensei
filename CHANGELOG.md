@@ -17,6 +17,13 @@
   is refused (DNS rebinding).
 - With docker compose, data is in the `sensei-home` volume.
 
+### Changed
+- **`sensei mcp` needs half the memory.** Over stdio it now answers without
+  the MCP Python SDK: 30 MB private bytes instead of 64 MB after `initialize`,
+  ready in 0.5 s instead of 1.1 s (from source, Windows 11). Handshake, tool
+  list and results are the same as before. The SDK is still used for the HTTP
+  transports, when other MCP servers are proxied, and with `SENSEI_MCP_SDK=1`.
+
 ### Fixed
 
 - Originals fetched through MCP were compressed again by the gateway, so the
