@@ -16,21 +16,22 @@
 ; that no longer exists would break Claude Code, Cursor and the rest with a
 ; "connection refused" that never mentions Sensei.
 ;
-;   iscc packaging\sensei.iss /DAppVersion=0.3.0 /DSourceExe=..\dist-app\sensei.exe
+; It installs the folder build, not the one-file executable: one process,
+; instead of a bootloader that unpacks Python on every start and then polls the
+; real program ten times a second for as long as it runs.
+;
+;   set SENSEI_BUNDLE=onedir
+;   pyinstaller packaging\sensei.spec --noconfirm --distpath dist-dir
+;   iscc packaging\sensei.iss /DAppVersion=0.3.0 /DSourceDir=..\dist-dir\sensei
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
 ; Relative to this file, i.e. to packaging/ — so the defaults have to climb out
 ; of it. They read `dist-app\...` and resolved to `packaging\dist-app\...`,
-; which exists nowhere. The release workflow passed an explicit `..\` path for
-; SourceExe and nothing at all for SourceExeW, so the broken default was what
-; got used and the Windows installer job failed on a missing file.
-#ifndef SourceExe
-  #define SourceExe "..\dist-app\sensei.exe"
-#endif
-#ifndef SourceExeW
-  #define SourceExeW "..\dist-app\senseiw.exe"
+; which exists nowhere, and the Windows installer job failed on a missing file.
+#ifndef SourceDir
+  #define SourceDir "..\dist-dir\sensei"
 #endif
 
 #define AppName "Sensei"
@@ -81,10 +82,15 @@ Name: "wiretools"; Description: "Connect the AI tools already on this machine"; 
 ; `sensei.exe` has a console and is what you type commands into; `senseiw.exe`
 ; has none and is what every shortcut points at, so nothing the user clicks
 ; ever puts a black rectangle on their desktop.
-Source: "{#SourceExe}"; DestDir: "{app}"; DestName: "sensei.exe"; Flags: ignoreversion
-Source: "{#SourceExeW}"; DestDir: "{app}"; DestName: "senseiw.exe"; Flags: ignoreversion
+; Both sit in one folder with _internal\, the Python and libraries they share.
+Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
+
+[InstallDelete]
+; An update replaces the libraries as a whole. Files a newer version no longer
+; ships would otherwise stay behind in _internal\ and could still be loaded.
+Type: filesandordirs; Name: "{app}\_internal"
 
 [Icons]
 ; Every shortcut is the windowed binary with no arguments, which defaults to the
