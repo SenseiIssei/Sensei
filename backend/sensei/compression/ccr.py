@@ -172,13 +172,20 @@ class CCRStore:
                 kept.append((stat.st_mtime, stat.st_size, ccr_id))
         limit = max(1, settings.ccr_max_mb) * 1024 * 1024
         total = sum(size for _, size, _ in kept)
+        early = 0
         for _, size, ccr_id in sorted(kept):
             if total <= limit:
                 break
             self._evict(ccr_id)
             total -= size
-            evicted += 1
-        return evicted
+            early += 1
+        if early:
+            logger.info(
+                "Removed %d originals before their time to stay under %d MB (SENSEI_CCR_MAX_MB)",
+                early,
+                settings.ccr_max_mb,
+            )
+        return evicted + early
 
     # ---- internals ----------------------------------------------------------
 

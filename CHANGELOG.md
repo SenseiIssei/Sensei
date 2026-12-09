@@ -15,6 +15,14 @@
 - The MCP SDK is now 2.3 (was below 2.3). The cap was there for GitHub Copilot
   CLI, which turned out to work with it. `sensei mcp` follows the SDK in no
   longer sending an empty `experimental` capability.
+- **Originals are kept for 7 days instead of 24 hours**, so `sensei_retrieve`
+  still works in a session picked up again after a weekend. They may take 200 MB
+  on disk instead of 512 MB; when the oldest have to go before their time, the
+  log says so. Claude Code sessions connected through the hook wrote about 1 MB
+  per working hour on the machine this was measured on.
+  `SENSEI_CCR_TTL_HOURS` and `SENSEI_CCR_MAX_MB` set both. `install.py` no longer
+  writes the old value into a new `.env`; an existing `.env` with
+  `SENSEI_CCR_TTL_HOURS=24` keeps it.
 
 ### Fixed
 - German error lines (`Fehler`, `fehlgeschlagen`, `Warnung`) count as important in
