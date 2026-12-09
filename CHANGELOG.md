@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Changed
+- **Originals are kept for 7 days instead of 24 hours**, so `sensei_retrieve`
+  still works in a session picked up again after a weekend. They may take 200 MB
+  on disk instead of 512 MB; when the oldest have to go before their time, the
+  log says so. Claude Code sessions connected through the hook wrote about 1 MB
+  per working hour on the machine this was measured on.
+  `SENSEI_CCR_TTL_HOURS` and `SENSEI_CCR_MAX_MB` set both. `install.py` no longer
+  writes the old value into a new `.env`; an existing `.env` with
+  `SENSEI_CCR_TTL_HOURS=24` keeps it.
+
 ## [0.3.2] - 2026-12-09
 
 Updating on Windows leaves open sessions alone, and `sensei mcp` waits with

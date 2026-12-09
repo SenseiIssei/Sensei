@@ -473,9 +473,12 @@ class Settings(BaseSettings):
     compression_prose: Literal["rules", "extractive"] = "rules"
     # ── end compression pipeline ──
 
-    ccr_ttl_hours: int = 24
-    # Disk the originals may take. Over it, the oldest go first.
-    ccr_max_mb: int = 512
+    # A week: a session can be picked up again days later, and its context still
+    # points at the originals.
+    ccr_ttl_hours: int = 168
+    # Disk the originals may take. Over it, the oldest go first. Agents
+    # connected through hooks write about 1 MB per hour of work.
+    ccr_max_mb: int = 200
     ccr_cache_dir: str = ".sensei_cache"
     # Ask the model for terser answers. Output tokens cost roughly 4-5x input
     # tokens. Off by default: this changes what the model writes, which is the

@@ -62,7 +62,7 @@ Pass the tunnel's hostname to `--allow-host`, for example
 
 - `sensei_compress` / `sensei_stats`: what was sent to them, and totals.
 - `sensei_retrieve`: any stored original whose id the client knows. Ids are
-  random UUIDs and expire after `SENSEI_CCR_TTL_HOURS` (default 24).
+  random UUIDs and expire after `SENSEI_CCR_TTL_HOURS` (default 168).
 - Every call goes through the tunnel provider's network. With Cloudflare and
   ngrok they can read it; with Tailscale Funnel they cannot.
 

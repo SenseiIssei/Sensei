@@ -125,8 +125,8 @@ The pipeline that saves the tokens.
 | Variable | Default |
 |---|---|
 | `SENSEI_CCR_CACHE_DIR` | `.sensei_cache` |
-| `SENSEI_CCR_MAX_MB` | `512` |
-| `SENSEI_CCR_TTL_HOURS` | `24` |
+| `SENSEI_CCR_MAX_MB` | `200` |
+| `SENSEI_CCR_TTL_HOURS` | `168` |
 | `SENSEI_CODE_COMPRESSION` | `safe` |
 | `SENSEI_COMPRESSION_ENABLED` | `true` |
 | `SENSEI_COMPRESSION_LOSSY` | `true` |
