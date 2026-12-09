@@ -72,7 +72,34 @@ def _attach_streams() -> Path | None:
     return log
 
 
+def _survive_update() -> None:
+    """Keep loading our own code after an update has replaced sensei.exe.
+
+    PyInstaller opens the executable by path for every module it has not loaded
+    yet, at an offset it read at startup. `sensei mcp` runs for as long as an
+    editor session is open and loads most of its modules on the first call that
+    needs them. An update in between puts a different sensei.exe under that path,
+    and the next call would read garbage. The installer leaves a copy of this
+    executable next to our libraries, which no update touches; read from there.
+    """
+    if not getattr(sys, "frozen", False):
+        return
+    bundle = Path(sys._MEIPASS, "sensei.bundle")  # type: ignore[attr-defined]
+    if Path(sys.executable).stem.lower() != "sensei" or not bundle.is_file():
+        return
+    try:
+        from pyimod02_importers import pyz_archive
+
+        pyz_archive._filename = str(bundle)
+    except (ImportError, AttributeError):
+        # A PyInstaller that names things differently. Costs surviving an
+        # update, not starting.
+        pass
+
+
 def main() -> int:
+    _survive_update()
+
     from sensei.cli import main as cli_main
 
     _attach_streams()

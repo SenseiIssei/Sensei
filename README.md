@@ -2,7 +2,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.svg">
-  <img src="docs/assets/hero-light.svg" alt="Sensei — your AI coding tools, minus the padding" width="100%">
+  <img src="docs/assets/hero-light.svg" alt="Sensei: your AI coding tools, minus the padding" width="100%">
 </picture>
 
 <br>
@@ -11,18 +11,64 @@
 [![Security](https://github.com/SenseiIssei/Sensei/actions/workflows/security.yml/badge.svg)](https://github.com/SenseiIssei/Sensei/actions/workflows/security.yml)
 [![Release](https://img.shields.io/github/v/release/SenseiIssei/Sensei?color=7989ec&label=release)](https://github.com/SenseiIssei/Sensei/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-4ac97e)](LICENSE)
-[![Python 3.11–3.14](https://img.shields.io/badge/python-3.11%20–%203.14-7989ec)](https://python.org)
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-support-ff5e5b?logo=kofi&logoColor=white)](https://ko-fi.com/senseiissei)
+[![Python 3.11 to 3.14](https://img.shields.io/badge/python-3.11%20to%203.14-7989ec)](https://python.org)
 [![Platforms](https://img.shields.io/badge/Windows%20·%20macOS%20·%20Linux-supported-9b9c9e)](#install-in-one-line)
 
-**[Install](#install-in-one-line)** · **[See it](#see-it)** · **[Numbers](#how-much-smaller)** · **[Features](#what-you-get)** · **[MCP](#mcp-sensei-as-a-server-and-as-a-proxy)** · **[For the nerds](#-for-the-nerds)**
+**[Add to your agent](#add-it-to-your-agent-in-one-line)** · **[Install](#install-in-one-line)** · **[Numbers](#how-much-smaller)** · **[Features](#what-you-get)** · **[MCP](#mcp-sensei-as-a-server-and-as-a-proxy)** · **[For the nerds](#-for-the-nerds)**
 
 </div>
 
 <br>
 
-Sensei is a **free, self-hosted gateway** that sits between your AI coding
+**Sensei shrinks the logs your coding agent reads by 60 to 97 %.** Test runs,
+build output, package installs and service logs reach the model as what matters
+(failures, warnings, what changed), and the full original is one
+`sensei_retrieve` call away. Free, MIT, runs on your own machine, no telemetry.
+
+| Your agent reads | Tokens before | With Sensei | Saved |
+|---|--:|--:|--:|
+| `pytest -v`, 185 tests, 4 failing | 4,170 | 580 | **86 %** |
+| `npm install express` | 4,260 | 110 | **97 %** |
+| `cargo build -v`, two dependencies | 4,510 | 1,555 | **66 %** |
+| 3,000 lines of a service log | 70,088 | 27,591 | **61 %** |
+
+<sub>Measured on 9 Dec 2026 through Sensei 0.3.0's MCP server, the way an agent
+calls it, with [`scripts/mcp_before_after.py`](scripts/mcp_before_after.py) on
+output produced on a Windows 11 machine ([all inputs](docs/mcp-before-after.md)). Little to gain on JSON API responses
+(0 to 12 %), git diffs (2 %), git log (5 %) and grep hits (6 %). Over whole real
+coding sessions, where most tokens are file reads that must stay exact, it is
+about 4 %: see [How much smaller?](#how-much-smaller).</sub>
+
+## Add it to your agent in one line
+
+Sensei is an MCP server. Once it is installed ([one line, below](#install-in-one-line)):
+
+```bash
+claude mcp add sensei -s user -- sensei mcp     # Claude Code
+codex mcp add sensei -- sensei mcp              # Codex
+```
+
+[![Add Sensei to Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](cursor://anysphere.cursor-deeplink/mcp/install?name=sensei&config=eyJjb21tYW5kIjoic2Vuc2VpIiwiYXJncyI6WyJtY3AiXX0=)
+
+Nothing installed yet and you have [uv](https://docs.astral.sh/uv/)? This line
+fetches the release on first start and needs no other setup:
+
+```bash
+claude mcp add sensei -s user -- uvx --from "sensei-gateway[mcp] @ https://github.com/SenseiIssei/Sensei/releases/download/v0.3.2/sensei_gateway-0.3.2-py3-none-any.whl" sensei mcp
+```
+
+Your agent then has `sensei_compress` for anything long it is about to read and
+`sensei_retrieve` to get the exact original back. The installer below can also
+do all of this for you, for Claude Code, Codex, Cursor and 22 more tools.
+
+<div align="center">
+<img src="docs/assets/tour.gif" alt="A tour of Sensei: the overview in dark and light, connections, settings and the first-run setup" width="100%">
+</div>
+
+Beyond MCP, Sensei is a **free, self-hosted gateway** between your AI coding
 tools and the model. Before a prompt leaves your machine it squeezes out the
-padding — JSON blobs, build logs, file listings, disassembly — so the model gets
+padding (build logs, test output, file listings, disassembly), so the model gets
 everything it needs and you stop paying for the rest.
 
 <picture>
@@ -30,8 +76,12 @@ everything it needs and you stop paying for the rest.
   <img src="docs/assets/flow-light.svg" alt="Your AI tool sends its requests to Sensei on your machine; Sensei compresses the tool output and forwards it to the model; the answer comes back unchanged" width="100%">
 </picture>
 
-**Nothing changes about how you work.** Same tools, same sign-in — subscriptions
-included — same answers. Just a smaller bill.
+**Nothing changes about how you work.** Same tools, same sign-in (subscriptions
+included), same answers. Just a smaller bill.
+
+Sensei is built lean on purpose. Its sister project
+[lean-agent](https://github.com/SenseiIssei/lean-agent) is a skill that makes
+your coding agent write software the same way, and measure it.
 
 ---
 
@@ -47,20 +97,20 @@ curl -fsSL https://raw.githubusercontent.com/SenseiIssei/Sensei/main/install.sh 
 ```
 
 ```powershell
-# Windows — per-user, no administrator prompt
+# Windows, per user, no administrator prompt
 irm https://raw.githubusercontent.com/SenseiIssei/Sensei/main/install.ps1 | iex
 ```
 
 Then open <http://localhost:7000/app/>. That's it.
 
 <details>
-<summary><b>Other ways in</b> — single files, pip, source, Docker</summary>
+<summary><b>Other ways in:</b> single files, pip, source, Docker</summary>
 
 - **A single file**, from [the latest release](https://github.com/SenseiIssei/Sensei/releases/latest):
   `sensei-setup-*.exe` (Windows installer), `.dmg` (macOS), `.AppImage` /
   `.deb` / `.rpm` (Linux), or the bare binary in a `.tar.gz` / `.zip`.
 - **pip**, from the release's wheel (Python 3.11+):
-  `pipx install https://github.com/SenseiIssei/Sensei/releases/download/v0.3.0/sensei_gateway-0.3.0-py3-none-any.whl`
+  `pipx install https://github.com/SenseiIssei/Sensei/releases/download/v0.3.2/sensei_gateway-0.3.2-py3-none-any.whl`
 - **From source:** `git clone https://github.com/SenseiIssei/Sensei && cd Sensei && pip install -e "backend[mcp,tray]"`
 - **Docker:** `docker compose up -d`, then open <http://localhost:7000/app/>.
 
@@ -77,19 +127,19 @@ sensei connect              # one switch: every AI tool Sensei finds
 sensei disconnect           # and back, exactly as it was
 sensei setup-tools --status # what each tool gets, and why if it gets nothing
 sensei wrap claude          # or: one tool, one terminal, no config at all
-sensei autostart on         # start at login — Windows, macOS and Linux
+sensei autostart on         # start at login on Windows, macOS and Linux
 sensei update               # install the latest release (checksum-verified)
 sensei doctor --verify      # send a real request through and report what came back
 ```
 
-`connect` — also a tray item, a checkbox for doing it automatically, and a
-button on the Connections page — wires **25 tools**: Claude Code, Claude Desktop,
+`connect` (also a tray item, a checkbox for doing it automatically, and a
+button on the Connections page) wires **25 tools**: Claude Code, Claude Desktop,
 Codex (CLI, IDE and app), Cursor, VS Code with GitHub Copilot, Copilot CLI,
 Devin Desktop / Windsurf, Cline, Roo / Zoo, Kilo, opencode, Zed, Continue,
 Gemini CLI, Antigravity, Qwen Code, Crush, Factory Droid, JetBrains Junie, Kimi,
 Amp, Kiro, Warp, Augment and LM Studio. Each gets what it can actually use:
 
-- **Hooks** where a tool lets an extension rewrite its tool output — Claude Code
+- **Hooks** where a tool lets an extension rewrite its tool output: Claude Code
   and Copilot CLI hooks, opencode and Kilo plugins. Compression happens with no
   change to how the tool reaches its model.
 - **MCP** everywhere it is supported: `sensei_compress`, `sensei_retrieve` and
@@ -99,8 +149,8 @@ Amp, Kiro, Warp, Augment and LM Studio. Each gets what it can actually use:
 
 It shows exactly which files it will touch, backs every one up (the first,
 pre-Sensei copy is kept), and asks you to restart a tool when that's needed.
-Each tool keeps its own sign-in. Tools that can't be wired locally — ChatGPT,
-claude.ai connectors, Devin cloud — are listed with the reason and a
+Each tool keeps its own sign-in. Tools that can't be wired locally (ChatGPT,
+claude.ai connectors, Devin cloud) are listed with the reason and a
 [remote-MCP recipe](docs/remote-mcp.md). Per-tool details:
 [docs/integrations](docs/integrations/README.md).
 
@@ -111,11 +161,8 @@ claude.ai connectors, Devin cloud — are listed with the reason and a
 ## See it
 
 Calm on purpose: quiet surfaces, one accent colour, and gold only for the number
-the page is about. Light and dark, following your system.
-
-<div align="center">
-<img src="docs/assets/tour.gif" alt="A tour of Sensei: the overview in dark and light, connections, settings and the first-run setup" width="100%">
-</div>
+the page is about. Light and dark, following your system. The tour is
+[at the top](#add-it-to-your-agent-in-one-line); here are the full-size screenshots.
 
 <details>
 <summary><b>Full-size screenshots</b></summary>
@@ -135,8 +182,8 @@ the page is about. Light and dark, following your system.
 </tr>
 </table>
 
-<sub>Real traffic through the gateway against a local stub provider — the
-compression numbers are measured; see [how these were taken](docs/screenshots/README.md).</sub>
+<sub>Real traffic through the gateway against a local stub provider; the
+compression numbers are measured, see [how these were taken](docs/screenshots/README.md).</sub>
 
 </details>
 
@@ -978,9 +1025,13 @@ MCP proxy is meant to sit in front of servers like it.
 
 ## Contributing
 
-Issues and PRs welcome — [CONTRIBUTING.md](CONTRIBUTING.md) has the setup, and
+Issues and PRs welcome. [CONTRIBUTING.md](CONTRIBUTING.md) has the setup, and
 [ROADMAP.md](ROADMAP.md) is the plan: what comes next, in what order, why, and
 how to tell that it is done.
+
+If Sensei saves you money, consider passing a little of it on:
+[ko-fi.com/senseiissei](https://ko-fi.com/senseiissei). That is what keeps
+Sensei free.
 
 <div align="center">
 <sub>MIT · built by <a href="https://github.com/SenseiIssei">@SenseiIssei</a></sub>
