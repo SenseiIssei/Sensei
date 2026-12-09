@@ -9,6 +9,7 @@ from typing import Any
 from sensei.compression import (
     configcomp,
     dense,
+    diagcomp,
     diffcomp,
     folds,
     gitcomp,
@@ -22,6 +23,7 @@ from sensei.compression.cachealign import CacheAligner
 from sensei.compression.ccr import CCRStore
 from sensei.compression.codecomp import CodeCompressor
 from sensei.compression.configcomp import ConfigCompressor
+from sensei.compression.diagcomp import DiagnosticsCompressor
 from sensei.compression.diffcomp import DiffCompressor
 from sensei.compression.disasm import DisasmCompressor
 from sensei.compression.disasm import detect as _detect_disasm
@@ -52,6 +54,7 @@ class ContentType(str, Enum):
     listing = "listing"
     config = "config"
     html = "html"
+    diagnostics = "diagnostics"
 
 
 @dataclass
@@ -382,6 +385,7 @@ _NAMES = {
     ContentType.html: "htmlcompressor",
     ContentType.disasm: "disasmcompressor",
     ContentType.logs: "logcompressor",
+    ContentType.diagnostics: "diagnosticscompressor",
     ContentType.code: "codecompressor",
     ContentType.text: "textcompressor",
 }
@@ -391,10 +395,10 @@ class ContentRouter:
     """Routes content to the appropriate compressor based on detected type.
 
     Inspired by Headroom's ContentRouter. Detection order: JSON, HTML, diff,
-    git, search results, disassembly, logs / test / build output, directory
-    listings, config, code, prose. A tool result that mixes several of those
-    (``git status && ls && sed -n 1,80p x.py``) is split at blank lines and each
-    run goes to its own compressor; code runs stay byte-exact.
+    git, search results, disassembly, logs / test / build output, compiler and
+    linter diagnostics, directory listings, config, code, prose. A tool result
+    that mixes several of those (``git status && ls && sed -n 1,80p x.py``) is
+    split at blank lines and each run goes to its own compressor; code runs stay byte-exact.
 
     Pipeline per block:
 
@@ -422,6 +426,7 @@ class ContentRouter:
         self.prose_compressor = learned.get_prose_compressor() or self.text_compressor
         self.text_crusher = TextCrusher()
         self.log_compressor = LogCompressor()
+        self.diagnostics_compressor = DiagnosticsCompressor()
         self.search_compressor = SearchCompressor()
         self.diff_compressor = DiffCompressor()
         self.git_compressor = GitCompressor()
@@ -448,6 +453,9 @@ class ContentRouter:
             return ContentType.disasm
         if _detect_logs(content):
             return ContentType.logs
+        # Before code: the excerpts in it are source, the output is not a file.
+        if diagcomp.detect(content):
+            return ContentType.diagnostics
         if listing.detect(content):
             return ContentType.listing
         if configcomp.detect(content):
@@ -717,6 +725,8 @@ class ContentRouter:
                 out = self.disasm_compressor.compress(content)
             case ContentType.logs:
                 out = dense.elide_dense(self.log_compressor.compress(content, ctx), ctx)
+            case ContentType.diagnostics:
+                out = self.diagnostics_compressor.compress(content, ctx)
             case _:
                 out = self._prose(content, ctx)
         # Folds run last, on what will actually be sent: a back-reference
