@@ -78,7 +78,20 @@ a = Analysis(
     hiddenimports=hiddenimports,
     hookspath=[],
     runtime_hooks=[],
-    excludes=["torch", "transformers", "vllm", "llama_cpp", "PySide6"],
+    # setuptools is a build tool that some dependency mentions. Bundled, it also
+    # brings a runtime hook that imports it, distutils, http and email in every
+    # process before our own code runs: more than `sensei mcp` itself needs.
+    excludes=[
+        "torch",
+        "transformers",
+        "vllm",
+        "llama_cpp",
+        "PySide6",
+        "setuptools",
+        "_distutils_hack",
+        "pkg_resources",
+        "distutils",
+    ],
     noarchive=False,
 )
 pyz = PYZ(a.pure)

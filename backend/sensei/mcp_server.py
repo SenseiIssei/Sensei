@@ -24,12 +24,14 @@ import logging
 import os
 import sys
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sensei import __version__
-from sensei.compression.ccr import CCRStore
-from sensei.compression.router import ContentRouter, ContentType
 from sensei.config import settings
+
+if TYPE_CHECKING:
+    from sensei.compression.ccr import CCRStore
+    from sensei.compression.router import ContentRouter, ContentType
 
 logger = logging.getLogger(__name__)
 
@@ -102,38 +104,42 @@ def _read_file(path: str, roots: list[Path]) -> tuple[str | None, str | None]:
 
 # Built once — ContentRouter compiles patterns and, when present, loads the
 # Rust accelerator. Rebuilding it per call would dominate the cost of a small
-# compression.
+# compression. And built on first use, imports included: most sessions start this
+# server and never call it, and one that only retrieves needs the store alone.
 _router: ContentRouter | None = None
 _store: CCRStore | None = None
 
 
-def _pipeline() -> tuple[ContentRouter, CCRStore]:
-    global _router, _store
-    if _router is None or _store is None:
+def _originals() -> CCRStore:
+    """The store of originals, without the compressors."""
+    global _store
+    if _store is None:
+        from sensei.compression.ccr import CCRStore
+
         _store = CCRStore()
-        _router = ContentRouter(ccr_store=_store, enable_caching=True)
-    return _router, _store
+    return _store
+
+
+def _pipeline() -> tuple[ContentRouter, CCRStore]:
+    global _router
+    store = _originals()
+    if _router is None:
+        from sensei.compression.router import ContentRouter
+
+        _router = ContentRouter(ccr_store=store, enable_caching=True)
+    return _router, store
 
 
 def _lookup(ccr_id: str, *, compressed: bool = False) -> str | None:
     """Find a stored text, including one stored after this process started.
 
-    The store's index is read from disk once, when it is built. This process
-    is spawned by an editor and lives for the whole session, while the ids it
-    is asked about are minted elsewhere — by the gateway, or by the tool-output
-    hook in the server process — after it started. Without a second look every
-    one of those came back "no entry", and the retrieve hint attached to a
-    compressed output pointed at nothing.
+    The ids asked about are mostly minted elsewhere, by the gateway or by the
+    tool-output hook in the server process. The store reads the entry's file
+    when it does not have it, so those are found too, and no compressor has to
+    be loaded to hand an original back.
     """
-    global _store
-    router, store = _pipeline()
-    text = store.retrieve_compressed(ccr_id) if compressed else store.retrieve(ccr_id)
-    if text is None:
-        # Re-read the index; the router keeps its compiled state.
-        _store = store = CCRStore(cache_dir=store.cache_dir)
-        router.ccr_store = store
-        text = store.retrieve_compressed(ccr_id) if compressed else store.retrieve(ccr_id)
-    return text
+    store = _originals()
+    return store.retrieve_compressed(ccr_id) if compressed else store.retrieve(ccr_id)
 
 
 def _page(text: str, offset: int, limit: int) -> tuple[str, int | None]:
@@ -196,6 +202,8 @@ def compress_text(text: str, content_type: str | None = None) -> str:
     """sensei_compress: compress a block of text, report what it saved."""
     if not text:
         return json.dumps({"error": "nothing to compress"})
+
+    from sensei.compression.router import ContentType
 
     router, _ = _pipeline()
 
@@ -274,12 +282,11 @@ def stats_text() -> str:
     """sensei_stats: current compression totals."""
     from sensei.savings import get_savings_tracker
 
-    _, store = _pipeline()
     return json.dumps(
         {
             "version": __version__,
             "savings": get_savings_tracker().snapshot(),
-            "ccr_cache": store.stats(),
+            "ccr_cache": _originals().stats(),
         }
     )
 

@@ -50,9 +50,15 @@ def usable() -> bool:
     """Whether stdio can be served without the SDK."""
     if os.environ.get("SENSEI_MCP_SDK", "").strip().lower() in ("1", "true", "yes"):
         return False
-    from sensei.mcp_proxy import load_config
+    from sensei.config import settings
 
     try:
+        if not settings.mcp_servers_path.exists():
+            # The usual case, answered without the proxy module: it brings
+            # asyncio and ssl, which would then stay loaded for nothing.
+            return True
+        from sensei.mcp_proxy import load_config
+
         return not load_config()
     except Exception:
         # A broken servers file is reported by the SDK path, as before.

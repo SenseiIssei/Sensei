@@ -12,6 +12,7 @@ import json
 import os
 import subprocess
 import sys
+import textwrap
 
 import pytest
 
@@ -205,16 +206,23 @@ class TestTools:
 
 
 class TestWhenTheSdkIsStillUsed:
-    def test_by_default_stdio_is_served_without_it(self, monkeypatch):
+    def test_by_default_stdio_is_served_without_it(self, monkeypatch, tmp_path):
         monkeypatch.delenv("SENSEI_MCP_SDK", raising=False)
-        monkeypatch.setattr("sensei.mcp_proxy.load_config", lambda path=None: {})
+        monkeypatch.setattr("sensei.config.settings.mcp_servers_file", str(tmp_path / "none.json"))
         assert mcp_stdio.usable()
 
-    def test_the_proxy_needs_it(self, monkeypatch):
+    def test_a_servers_file_without_servers_does_not_need_it(self, monkeypatch, tmp_path):
         monkeypatch.delenv("SENSEI_MCP_SDK", raising=False)
-        monkeypatch.setattr(
-            "sensei.mcp_proxy.load_config", lambda path=None: {"rea": {"command": "x"}}
-        )
+        servers = tmp_path / "mcp-servers.json"
+        servers.write_text('{"mcpServers": {}}', encoding="utf-8")
+        monkeypatch.setattr("sensei.config.settings.mcp_servers_file", str(servers))
+        assert mcp_stdio.usable()
+
+    def test_the_proxy_needs_it(self, monkeypatch, tmp_path):
+        monkeypatch.delenv("SENSEI_MCP_SDK", raising=False)
+        servers = tmp_path / "mcp-servers.json"
+        servers.write_text('{"mcpServers": {"rea": {"command": "x"}}}', encoding="utf-8")
+        monkeypatch.setattr("sensei.config.settings.mcp_servers_file", str(servers))
         assert not mcp_stdio.usable()
 
     def test_it_can_be_asked_for(self, monkeypatch):
@@ -246,3 +254,45 @@ class TestWhenTheSdkIsStillUsed:
         )
         assert out.returncode == 0, out.stderr
         assert out.stdout.strip() == "[]"
+
+    def test_waiting_for_a_call_loads_no_compressor(self, tmp_path):
+        """Most sessions start the server and never call it. Until one does, it
+        holds neither the compressors nor what the proxy needs."""
+        code = textwrap.dedent(
+            """
+            import io, json, sys
+            from sensei import mcp_stdio
+
+            WATCHED = {"asyncio", "ssl", "sensei.mcp_proxy",
+                       "sensei.compression.ccr", "sensei.compression.router"}
+
+            def ask(method, **params):
+                init = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}
+                message = {"jsonrpc": "2.0", "id": 2, "method": method, "params": params}
+                lines = [json.dumps(m).encode() for m in (init, message)]
+                out = io.BytesIO()
+                mcp_stdio.serve(io.BytesIO(bytes([10]).join(lines)), out)
+                assert len(out.getvalue().splitlines()) == 2
+                print(sorted(WATCHED & set(sys.modules)), file=sys.__stdout__)
+
+            assert mcp_stdio.usable()
+            ask("tools/list")
+            ask("tools/call", name="sensei_retrieve", arguments={"ccr_id": "none"})
+            ask("tools/call", name="sensei_compress", arguments={"text": "a " * 200})
+            """
+        )
+        env = {**os.environ, "USERPROFILE": str(tmp_path), "HOME": str(tmp_path)}
+        env.pop("SENSEI_MCP_SDK", None)
+        out = subprocess.run(  # noqa: S603 - our own interpreter and code
+            [sys.executable, "-c", code],
+            check=False,
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=60,
+        )
+        assert out.returncode == 0, out.stderr
+        waiting, retrieving, compressing = out.stdout.splitlines()
+        assert waiting == "[]"
+        assert retrieving == "['sensei.compression.ccr']"
+        assert "sensei.compression.router" in compressing

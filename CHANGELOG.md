@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Changed
+- **`sensei mcp` waits with 15 MB instead of 26 MB**, ready in 0.08 s instead of
+  0.2 s (Windows folder build, Windows 11, private bytes after `initialize`).
+  The compressors are loaded by the first call that compresses, the MCP proxy
+  only when servers are configured, and `sensei_retrieve` needs neither. After a
+  first compression it holds 17.5 MB.
+- The release binaries no longer contain setuptools. Its PyInstaller hook loaded
+  it, distutils, http and email into every Sensei process at startup, about 8 MB.
+
 ## [0.3.1] - 2026-12-09
 
 The release that fixes what an audit of 0.3.0 found, and makes `sensei mcp`
