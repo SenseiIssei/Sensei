@@ -12,6 +12,9 @@
   `SENSEI_HOOK_MIN_CHARS` and `SENSEI_HOOK_MIN_SAVING` still set both.
 - **Claude Code's PowerShell tool goes through the hook** like Bash. Existing
   setups get the new matcher the next time Sensei connects.
+- The MCP SDK is now 2.3 (was below 2.3). The cap was there for GitHub Copilot
+  CLI, which turned out to work with it. `sensei mcp` follows the SDK in no
+  longer sending an empty `experimental` capability.
 
 ### Fixed
 - German error lines (`Fehler`, `fehlgeschlagen`, `Warnung`) count as important in
