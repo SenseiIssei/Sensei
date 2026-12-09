@@ -55,8 +55,8 @@ jobs:
           cat merge.sh
           bash merge.sh
           for t in 9.8.7 9.8 latest; do docker buildx imagetools inspect "localhost:5000/senseiissei/sensei-backend:$t"; done
-          docker buildx imagetools inspect localhost:5000/senseiissei/sensei-backend:latest --format '{{json .SBOM}}' | head -c 600; echo
-          docker buildx imagetools inspect localhost:5000/senseiissei/sensei-backend:latest --format '{{json .Provenance}}' | head -c 600; echo
+          docker buildx imagetools inspect localhost:5000/senseiissei/sensei-backend:latest --format '{{json .SBOM}}' > out.json; head -c 300 out.json; echo
+          docker buildx imagetools inspect localhost:5000/senseiissei/sensei-backend:latest --format '{{json .Provenance}}' > out.json; head -c 300 out.json; echo
           docker buildx imagetools inspect localhost:5000/senseiissei/sensei-backend:latest --format '{{json .Image}}' | jq 'map_values(.config.Labels)'
       - name: The release job leaves the digests out
         run: |
