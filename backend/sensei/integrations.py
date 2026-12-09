@@ -86,7 +86,7 @@ GENERIC_HOOK_PATH = "/hooks/compress"
 # The tools whose output the Claude Code hook may compress. Read, Edit, Write
 # and friends are deliberately absent: what Read returns is what Edit's
 # `old_string` is matched against, and the model must see it byte for byte.
-CLAUDE_HOOK_MATCHER = "Bash|Grep|Glob|WebFetch|WebSearch|mcp__.*"
+CLAUDE_HOOK_MATCHER = "Bash|PowerShell|Grep|Glob|WebFetch|WebSearch|mcp__.*"
 
 
 # ── The endpoints a tool is pointed at ──────────────────────────────────────

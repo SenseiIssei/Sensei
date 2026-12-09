@@ -481,6 +481,7 @@ class ContentRouter:
         edit_target: bool = False,
         verbatim: bool = False,
         query: str = "",
+        persist: bool = True,
     ) -> CompressionResult:
         """Compress a single content block.
 
@@ -502,6 +503,9 @@ class ContentRouter:
                 user's last message, the tool call's arguments). Lossy
                 compressors prefer to keep what matches it; it never makes
                 anything less exact.
+            persist: Write the original to the store now. A caller that may
+                still turn the result down passes False and stores it under
+                ``result.ccr_id`` itself once it has decided.
 
         Returns:
             CompressionResult with original, compressed, and metadata.
@@ -567,7 +571,9 @@ class ContentRouter:
         # always when a marker points at it.
         ccr_id = None
         if store is not None and (ctx.lossy or original_tokens > compressed_tokens):
-            ccr_id = store.store(untouched, compressed, content_type.value, ccr_id=ctx.ccr_id)
+            ccr_id = ctx.ccr_id
+            if persist:
+                store.store(untouched, compressed, content_type.value, ccr_id=ccr_id)
 
         metadata: dict[str, Any] = {"compressor": compressor, "lossy": ctx.lossy}
         if ctx.lossy:

@@ -73,6 +73,18 @@ class TestClaudeCode:
         assert call["tool"] == "Claude Code (hook)"
         assert call["tokens_saved"] > 0
 
+    def test_powershell_is_compressed_like_bash(
+        self, client: TestClient, recorded: list[dict[str, Any]]
+    ) -> None:
+        """Claude Code's other shell tool on Windows answers with the same fields."""
+        response = {"stdout": LOG, "stderr": LOG, "interrupted": False, "isImage": False}
+        r = client.post("/hooks/claude/post-tool-use", json=_claude("PowerShell", response))
+        updated = r.json()["hookSpecificOutput"]["updatedToolOutput"]
+        assert set(updated) == set(response)
+        assert len(updated["stdout"]) < len(LOG) / 5
+        assert len(updated["stderr"]) < len(LOG) / 5
+        assert recorded[0]["blocks_compressed"] == 2
+
     def test_the_original_is_retrievable(
         self, client: TestClient, recorded: list[dict[str, Any]]
     ) -> None:
@@ -149,6 +161,80 @@ class TestClaudeCode:
         monkeypatch.setattr(hooks.settings, "hook_compression", False)
         r = client.post("/hooks/claude/post-tool-use", json=_claude("Bash", {"stdout": LOG}))
         assert r.json() == {}
+
+
+def _grep(hits: int, text: str) -> str:
+    return "\n".join(f"src/app/views.py:{n * 7}:{text} {n}" for n in range(1, hits + 1))
+
+
+class TestWhatIsWorthReplacing:
+    """How much has to be saved depends on whether anything was left out."""
+
+    def test_a_short_output_that_only_gets_regrouped_is_replaced(
+        self, recorded: list[dict[str, Any]]
+    ) -> None:
+        text = _grep(20, "value = compute")
+        assert 500 < len(text) < 1000
+        shrunk = hooks.shrink(text)
+        assert shrunk is not None
+        assert "omitted" not in shrunk.text
+        assert all(f"{n * 7}:value = compute {n}\n" in shrunk.text for n in range(1, 21))
+
+    def test_a_small_gain_is_enough_when_nothing_was_cut(
+        self, recorded: list[dict[str, Any]]
+    ) -> None:
+        text = _grep(
+            40, "    return self.repository.find_by_identifier(request, tenant, options)  #"
+        )
+        shrunk = hooks.shrink(text)
+        assert shrunk is not None
+        assert 0.05 < 1 - len(shrunk.text) / len(text) < 0.15
+
+    def test_a_cut_in_a_short_output_has_to_save_twice_as_much(
+        self, recorded: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        plain = [f"worker {chr(97 + i)} took over the queue from {chr(98 + i)}" for i in range(20)]
+        noise = [f"   Compiling crate{i} v1.{i}.0" for i in range(60)]
+
+        def saving(text: str) -> float:
+            result = hooks._pipeline().compress(text, edit_target=True, persist=False)
+            assert result.metadata["lossy"]
+            hint = hooks._retrieve_hint("0" * 16, 1000, 1000, "")
+            return 1 - (len(result.compressed) + len(hint)) / len(text)
+
+        some = "\n".join([*noise[:20], *plain])
+        most = "\n".join([*noise[:50], *plain[:6]])
+        assert 500 < len(some) < 2000 and 0.15 < saving(some) < 0.30
+        assert 500 < len(most) < 2000 and saving(most) > 0.30
+        assert hooks.shrink(some) is None
+        assert hooks.shrink(most) is not None
+
+    def test_a_cut_in_a_longer_output_keeps_the_usual_share(
+        self, recorded: list[dict[str, Any]]
+    ) -> None:
+        plain = [f"worker {chr(97 + i)} took over the queue from {chr(98 + i)}" for i in range(24)]
+        noise = [f"   Compiling crate{i} v1.{i}.0" for i in range(28)]
+        text = "\n".join([*noise, *plain, *[p.upper() for p in plain[:12]]])
+        shrunk = hooks.shrink(text)
+        assert len(text) > 2000 and shrunk is not None
+        assert 1 - len(shrunk.text) / len(text) < 0.30
+
+    def test_nothing_is_stored_for_an_output_that_stays(
+        self, recorded: list[dict[str, Any]]
+    ) -> None:
+        store = hooks._pipeline().ccr_store
+        assert store is not None
+        text = _grep(
+            8, "    return self.repository.find_by_identifier(request, tenant, options)  #"
+        )
+        assert len(
+            hooks._pipeline().compress(text, edit_target=True, persist=False).compressed
+        ) < len(text)
+        assert hooks.shrink(text) is None
+        assert store.stats()["total_entries"] == 0
+
+        assert hooks.shrink(LOG) is not None
+        assert store.stats()["total_entries"] == 1
 
 
 def test_copilot_gets_a_modified_result(client: TestClient, recorded: list[dict[str, Any]]) -> None:

@@ -51,7 +51,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from sensei.compression.ccr import CCRStore
-from sensei.compression.router import ContentRouter
+from sensei.compression.router import CompressionResult, ContentRouter, ContentType
 from sensei.config import settings
 from sensei.savings import get_savings_tracker
 
@@ -99,6 +99,38 @@ def _retrieve_hint(ccr_id: str, before: int, after: int, tool_prefix: str) -> st
     )
 
 
+# Under this many characters a cut has to save twice the usual share: one
+# retrieval there costs the original again plus a tool call of about its size.
+_SHORT = 2000
+
+
+# Compressors that only regroup or fold unless they leave a marker. Not here:
+# diffs (context lines go without one), git (usage hints go) and web pages.
+_REGROUPED = frozenset(
+    {
+        ContentType.search,
+        ContentType.listing,
+        ContentType.json,
+        ContentType.logs,
+        ContentType.text,
+    }
+)
+
+
+def _required_saving(result: CompressionResult, edit_target: bool) -> float:
+    """The share of an output that replacing it has to save.
+
+    Regrouped or folded output still says everything, so nobody has to fetch
+    the original and a small gain is a gain. A cut is a bet that the rest is
+    not needed: in a short output that saves 30 % the bet pays off as long as
+    fewer than one in four is retrieved, at 15 % it would be one in ten.
+    """
+    share = settings.hook_min_saving
+    if edit_target and not result.metadata.get("lossy") and result.content_type in _REGROUPED:
+        return share / 3
+    return share * 2 if len(result.original) < _SHORT else share
+
+
 def shrink(text: str, *, edit_target: bool = True, tool_prefix: str = "") -> Shrunk | None:
     """Compress one output, or None when it is not worth replacing.
 
@@ -108,16 +140,19 @@ def shrink(text: str, *, edit_target: bool = True, tool_prefix: str = "") -> Shr
     """
     if not settings.hook_compression or len(text) < settings.hook_min_chars:
         return None
-    result = _pipeline().compress(text, edit_target=edit_target)
-    if result.ccr_id is None or result.original_tokens <= 0:
+    pipeline = _pipeline()
+    result = pipeline.compress(text, edit_target=edit_target, persist=False)
+    store = pipeline.ccr_store
+    if store is None or result.ccr_id is None or result.original_tokens <= 0:
         return None
     hint = _retrieve_hint(
         result.ccr_id, result.original_tokens, result.compressed_tokens, tool_prefix
     )
     out = result.compressed + hint
     after = max(1, len(out) // 4)
-    if after > result.original_tokens * (1 - settings.hook_min_saving):
+    if after > result.original_tokens * (1 - _required_saving(result, edit_target)):
         return None
+    store.store(text, result.compressed, result.content_type.value, ccr_id=result.ccr_id)
     return Shrunk(out, result.original_tokens, after)
 
 
@@ -201,6 +236,8 @@ async def _guarded(request: Request, handler: Any) -> JSONResponse:
 _CLAUDE_FIELDS: dict[str, tuple[tuple[str, bool], ...]] = {
     # tool: ((field, edit_target), ...)
     "Bash": (("stdout", True), ("stderr", True)),
+    # Claude Code's other shell tool on Windows, with the same response fields.
+    "PowerShell": (("stdout", True), ("stderr", True)),
     "Grep": (("content", True),),
     "WebFetch": (("result", False),),
 }
