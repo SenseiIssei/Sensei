@@ -81,8 +81,8 @@ What those runs fixed:
 - **The MCP command.** MCP entries now name Sensei's own executable by
   absolute path. A bare `sensei` ran whichever program answered to that name
   first on PATH.
-- **The MCP SDK.** It is pinned below 2.3. mcp 2.3.0 refuses the handshake
-  Copilot CLI falls back to.
+- **The MCP SDK.** It is pinned to one minor release, because Sensei's own
+  stdio server answers exactly like it. Copilot CLI works with both.
 - **`CLAUDE_CONFIG_DIR`.** It is honoured for both `settings.json` and
   `.claude.json`.
 
