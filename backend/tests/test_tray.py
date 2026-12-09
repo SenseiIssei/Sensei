@@ -142,3 +142,12 @@ class TestInstallerScript:
         should do without being asked."""
         assert "Tasks: wiretools" in script
         assert 'Name: "wiretools"' in script
+
+
+def test_the_bundle_leaves_setuptools_out() -> None:
+    """PyInstaller's hook for it imports setuptools, distutils, http and email
+    in every process before Sensei starts: 8 MB in each idle `sensei mcp`."""
+    spec = Path(__file__).resolve().parents[2] / "packaging" / "sensei.spec"
+    excludes = spec.read_text(encoding="utf-8").split("excludes=[", 1)[1].split("]", 1)[0]
+    for name in ("setuptools", "_distutils_hack", "pkg_resources"):
+        assert f'"{name}"' in excludes
