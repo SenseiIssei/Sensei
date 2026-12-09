@@ -28,6 +28,9 @@
   and rejects the same bad values. That takes `sensei mcp` further down to
   20 MB, ready in 0.17 s, and drops `pydantic-settings` and `python-dotenv`
   from the dependencies.
+- Together, in the Windows release executable: `sensei mcp` holds 27.7 MB
+  instead of 64.9 MB in v0.3.0, ready in 0.57 s instead of 0.90 s. See
+  [docs/mcp-before-after.md](docs/mcp-before-after.md).
 
 ### Fixed
 
