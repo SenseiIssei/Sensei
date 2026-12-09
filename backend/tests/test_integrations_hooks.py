@@ -74,7 +74,19 @@ class TestClaudeCodeHook:
         # Never the file tools: Edit matches against what Read returned.
         for tool in ("Read", "Edit", "Write"):
             assert tool not in group["matcher"].split("|")
-        assert "Bash" in group["matcher"]
+        for tool in ("Bash", "PowerShell"):
+            assert tool in group["matcher"].split("|")
+
+    def test_a_matcher_from_an_older_version_is_replaced(self) -> None:
+        """0.3.2 left PowerShell out. Connecting again has to bring it in."""
+        doc: dict = {}
+        integrations._claude_code_apply(doc, EP)
+        (group,) = doc["hooks"]["PostToolUse"]
+        wanted = group["matcher"]
+        group["matcher"] = "Bash|Grep|Glob|WebFetch|WebSearch|mcp__.*"
+        assert integrations._claude_code_apply(doc, EP)
+        (group,) = doc["hooks"]["PostToolUse"]
+        assert group["matcher"] == wanted
 
     def test_applying_twice_is_a_no_op(self) -> None:
         doc: dict = {}

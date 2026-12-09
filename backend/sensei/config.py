@@ -643,10 +643,12 @@ class Settings(BaseSettings):
     # POST tool output to /hooks/* and get a compressed version back. Every
     # hook fails open: off, slow or broken, the tool keeps its original output.
     hook_compression: bool = True
-    # Outputs shorter than this go through untouched: below a couple of
-    # thousand characters the retrieve hint costs about what compression saves.
-    hook_min_chars: int = 2000
-    # Replace an output only if this share of its tokens would be saved.
+    # Outputs shorter than this go through untouched: the retrieve hint alone is
+    # over a hundred characters.
+    hook_min_chars: int = 500
+    # Replace an output only if this share of its tokens would be saved, the
+    # hint included. A third of it is enough when nothing was cut, twice as much
+    # is needed when something was cut from an output under 2,000 characters.
     hook_min_saving: float = 0.15
     # Glob results longer than this are cut, with the full list retrievable.
     hook_max_paths: int = 300

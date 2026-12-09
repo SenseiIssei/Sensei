@@ -3,6 +3,15 @@
 ## [Unreleased]
 
 ### Changed
+- **The tool-output hook reaches more of what an agent actually reads.** On 75,700
+  real tool outputs of one week (123 million characters) it now saves 3.1 % of
+  the text instead of 2.7 %. Outputs from 500 characters on are looked at, not from
+  2,000, and how much has to be saved depends on what happened to the text: 5 %
+  is enough when lines were only regrouped or folded, 15 % as before when
+  something was cut, 30 % when it was cut from a short output.
+  `SENSEI_HOOK_MIN_CHARS` and `SENSEI_HOOK_MIN_SAVING` still set both.
+- **Claude Code's PowerShell tool goes through the hook** like Bash. Existing
+  setups get the new matcher the next time Sensei connects.
 - **Originals are kept for 7 days instead of 24 hours**, so `sensei_retrieve`
   still works in a session picked up again after a weekend. They may take 200 MB
   on disk instead of 512 MB; when the oldest have to go before their time, the
@@ -11,6 +20,13 @@
   `SENSEI_CCR_TTL_HOURS` and `SENSEI_CCR_MAX_MB` set both. `install.py` no longer
   writes the old value into a new `.env`; an existing `.env` with
   `SENSEI_CCR_TTL_HOURS=24` keeps it.
+
+### Fixed
+- German error lines (`Fehler`, `fehlgeschlagen`, `Warnung`) count as important in
+  logs. MSVC, MSBuild and PowerShell print them on a German Windows, and the log
+  compressor could cut them.
+- The hook no longer writes an original to disk for an output it then leaves
+  as it was.
 
 ## [0.3.2] - 2026-12-09
 

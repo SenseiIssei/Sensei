@@ -264,7 +264,7 @@ Webhooks and external channels.
 | `SENSEI_FALLBACK_ENABLED` | `false` |
 | `SENSEI_FALLBACK_MODEL` | _(empty)_ |
 | `SENSEI_HOOK_MAX_PATHS` | `300` |
-| `SENSEI_HOOK_MIN_CHARS` | `2000` |
+| `SENSEI_HOOK_MIN_CHARS` | `500` |
 | `SENSEI_HOOK_MIN_SAVING` | `0.15` |
 | `SENSEI_JWT_EXPIRY_HOURS` | `168` |
 | `SENSEI_JWT_SECRET` | _(empty)_ |
