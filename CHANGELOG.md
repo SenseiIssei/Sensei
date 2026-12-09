@@ -19,6 +19,10 @@
   compressor could cut them.
 - The hook no longer writes an original to disk for an output it then leaves
   as it was.
+- **Container images for arm64 are built on arm64 machines.** They were built
+  under emulation, where npm crashed during the 0.3.2 release and held back
+  everything else in it. CI now builds and starts the images on both
+  architectures too, so a broken arm64 image shows up before a release.
 
 ## [0.3.2] - 2026-12-09
 
