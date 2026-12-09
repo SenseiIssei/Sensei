@@ -62,7 +62,9 @@ class LogCompressor:
 
     IMPORTANT = re.compile(
         r"(error|fatal|critical|fail(?:ed|ure|s)?\b|warn(?:ing)?|exception|traceback|"
-        r"panic|assert|denied|refused|timeout|timed out|✗|✘|✖|fixme|\bERR!)",
+        r"panic|assert|denied|refused|timeout|timed out|✗|✘|✖|fixme|\bERR!|"
+        # MSVC, MSBuild and PowerShell print in the language of the system.
+        r"fehler|fehlgeschlagen|warnung)",
         re.IGNORECASE,
     )
     SUMMARY = re.compile(
