@@ -5,10 +5,9 @@ import re
 import shutil
 import sys
 import tempfile
+from functools import cache
 from pathlib import Path
-from typing import Literal
-
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from typing import Any, Literal, get_args, get_origin, get_type_hints
 
 from sensei.atomic import copy_new
 
@@ -138,14 +137,136 @@ def _adopt_legacy_ledger(target: Path) -> None:
         pass
 
 
-class Settings(BaseSettings):
-    model_config = SettingsConfigDict(
-        env_prefix="SENSEI_",
-        env_file=str(ENV_PATH),
-        env_file_encoding="utf-8",
-        extra="ignore",
-    )
+# ── Reading settings ───────────────────────────────────────────────────────
+# The standard library, not pydantic-settings. Every Sensei process reads its
+# settings, `sensei mcp` included, which idles next to the editor all day: the
+# pydantic stack cost it about 18 MB for a flat list of strings, numbers and
+# switches. What follows reads them the same way: `SENSEI_` plus the field name
+# in any case, the environment before the `.env` file, the file in the format
+# python-dotenv reads (quotes, `export`, comments, `${VAR}`), and a value that
+# does not fit its type is an error at startup rather than a silent default.
 
+_PREFIX = "SENSEI_"
+_TRUE = frozenset({"1", "on", "t", "true", "y", "yes"})
+_FALSE = frozenset({"0", "off", "f", "false", "n", "no"})
+_ENV_LINE = re.compile(r"\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.]*)\s*=\s*(.*)")
+_REFERENCE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
+_ESCAPES = {"n": "\n", "r": "\r", "t": "\t", "\\": "\\", '"': '"', "'": "'"}
+
+
+def _unescape(value: str) -> str:
+    return re.sub(r"\\(.)", lambda m: _ESCAPES.get(m.group(1), m.group(0)), value)
+
+
+def read_env_file(path: Path) -> dict[str, str]:
+    """KEY=value pairs from a dotenv file, as python-dotenv reads them."""
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError):
+        return {}
+    values: dict[str, str] = {}
+
+    def expand(value: str) -> str:
+        def one(m: re.Match[str]) -> str:
+            name, default = m.group(1), m.group(2)
+            found = values.get(name, os.environ.get(name))
+            return found if found else (default or "")
+
+        return _REFERENCE.sub(one, value)
+
+    for line in text.splitlines():
+        m = _ENV_LINE.fullmatch(line)
+        if not m:
+            continue
+        key, raw = m.group(1), m.group(2).strip()
+        if raw[:1] in ("'", '"') and raw.find(raw[0], 1) > 0:
+            quote = raw[0]
+            end = 1
+            while True:
+                end = raw.find(quote, end)
+                if end < 0 or quote == "'" or raw[end - 1] != "\\":
+                    break
+                end += 1
+            inner = raw[1:end]
+            values[key] = inner if quote == "'" else expand(_unescape(inner))
+        else:
+            values[key] = expand(re.split(r"\s+#", raw, maxsplit=1)[0].strip())
+    return values
+
+
+@cache
+def _fields(cls: type) -> dict[str, Any]:
+    return {name: kind for name, kind in get_type_hints(cls).items() if not name.startswith("_")}
+
+
+def _convert(name: str, value: Any, kind: Any) -> Any:
+    def bad() -> ValueError:
+        return ValueError(f"{_PREFIX}{name.upper()}: {value!r} is not a valid {kind_name}")
+
+    if get_origin(kind) is Literal:
+        kind_name = "choice; use one of: " + ", ".join(map(str, get_args(kind)))
+        if value in get_args(kind):
+            return value
+        raise bad()
+    kind_name = getattr(kind, "__name__", str(kind))
+    if kind is str:
+        return value if isinstance(value, str) else str(value)
+    if kind is bool:
+        if isinstance(value, bool):
+            return value
+        text = str(value).strip().lower()
+        if text in _TRUE:
+            return True
+        if text in _FALSE:
+            return False
+        raise bad()
+    if kind is int:
+        if isinstance(value, int) and not isinstance(value, bool):
+            return value
+        try:
+            return int(str(value).strip())
+        except ValueError:
+            try:
+                number = float(str(value).strip())
+            except ValueError:
+                raise bad() from None
+            if number.is_integer():
+                return int(number)
+            raise bad() from None
+    if kind is float:
+        try:
+            return float(str(value).strip())
+        except ValueError:
+            raise bad() from None
+    return value
+
+
+class BaseSettings:
+    """Fields declared with a type and a default, read from the environment."""
+
+    def __init__(self, **values: Any) -> None:
+        found = {
+            k[len(_PREFIX) :].lower(): v
+            for k, v in read_env_file(ENV_PATH).items()
+            if k.upper().startswith(_PREFIX)
+        }
+        found.update(
+            (k[len(_PREFIX) :].lower(), v)
+            for k, v in os.environ.items()
+            if k.upper().startswith(_PREFIX)
+        )
+        found.update(values)
+        for name, kind in _fields(type(self)).items():
+            if name in found:
+                setattr(self, name, _convert(name, found[name], kind))
+
+    @classmethod
+    def defaults(cls) -> dict[str, Any]:
+        """Every setting and its default, in declaration order."""
+        return {name: getattr(cls, name) for name in _fields(cls)}
+
+
+class Settings(BaseSettings):
     # Model provider
     model_provider: Literal["auto", "local", "api"] = "auto"
 

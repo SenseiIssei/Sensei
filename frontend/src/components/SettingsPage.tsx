@@ -162,6 +162,22 @@ export function SettingsPage() {
             <li>This page loads no fonts, scripts or images from anyone else.</li>
           </ul>
         </Card>
+
+        <Card title="Keep it free">
+          <p className="text-[13px] leading-5 text-fg-secondary">
+            Sensei is free and stays free. I build it after work. If it saved you tokens or time, you can buy me
+            a coffee on{" "}
+            <a
+              href="https://ko-fi.com/senseiissei"
+              target="_blank"
+              rel="noreferrer noopener"
+              className="font-medium text-accent hover:text-accent-hover"
+            >
+              Ko-fi
+            </a>
+            .
+          </p>
+        </Card>
       </div>
     </Page>
   );

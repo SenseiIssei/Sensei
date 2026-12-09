@@ -2,6 +2,39 @@
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-09
+
+Updating on Windows leaves open sessions alone, and `sensei mcp` waits with
+15 MB instead of 26 MB.
+
+### Fixed
+- **Updating on Windows no longer ends Sensei in every open session.** The
+  installer closed all `sensei mcp` processes, and Claude Code does not start a
+  lost stdio server again by itself: `sensei_retrieve` was gone until the session
+  was restarted. Now open sessions keep the version they started with, new ones
+  get the new version under the same path, and the next update removes the files
+  nobody uses any more. Sessions still running 0.3.0 or 0.3.1 keep
+  `sensei_retrieve` through this first update; if another Sensei tool reports an
+  error there, restart the session.
+- Uninstalling stops only the tray of the copy being removed, not every
+  `senseiw.exe` on the machine, and also removes `sensei.log`.
+- `sensei setup-tools --status` and other output no longer fail with
+  `UnicodeEncodeError` when piped on Windows.
+
+### Changed
+- **`sensei mcp` waits with 15 MB instead of 26 MB**, ready in 0.1 s instead of
+  0.2 s (Windows folder build, Windows 11, private bytes after `initialize`).
+  The compressors are loaded by the first call that compresses, the MCP proxy
+  only when servers are configured, and `sensei_retrieve` needs neither. After a
+  first compression it holds 17.5 MB.
+- The release binaries no longer contain setuptools. Its PyInstaller hook loaded
+  it, distutils, http and email into every Sensei process at startup, about 8 MB.
+
+## [0.3.1] - 2026-12-09
+
+The release that fixes what an audit of 0.3.0 found, and makes `sensei mcp`
+small: 26 MB instead of 65 MB on Windows, ready in 0.18 s, no CPU while idle.
+
 ### Worth knowing before you update
 
 - **What you type and paste is no longer rewritten**, and neither is the system
@@ -16,6 +49,27 @@
 - **A public host name needs `SENSEI_ALLOWED_HOSTS` or auth.** Without either it
   is refused (DNS rebinding).
 - With docker compose, data is in the `sensei-home` volume.
+
+### Changed
+- **`sensei mcp` needs half the memory.** Over stdio it now answers without
+  the MCP Python SDK: 30 MB private bytes instead of 64 MB after `initialize`,
+  ready in 0.5 s instead of 1.1 s (from source, Windows 11). Handshake, tool
+  list and results are the same as before. The SDK is still used for the HTTP
+  transports, when other MCP servers are proxied, and with `SENSEI_MCP_SDK=1`.
+- **Settings are read without pydantic-settings**, by a small reader in the
+  standard library that takes the same environment variables and `.env` syntax
+  and rejects the same bad values. That takes `sensei mcp` further down to
+  20 MB, ready in 0.17 s, and drops `pydantic-settings` and `python-dotenv`
+  from the dependencies.
+- Together, in the Windows release executable: `sensei mcp` holds 27.7 MB
+  instead of 64.9 MB in v0.3.0, ready in 0.57 s instead of 0.90 s. See
+  [docs/mcp-before-after.md](docs/mcp-before-after.md).
+- **The Windows installer and `.zip` ship a folder** instead of a one-file
+  executable. The one-file bootloader unpacked Python on every start and then
+  polled the real program ten times a second for as long as it ran. Now
+  `sensei mcp` is ready in 0.18 s instead of 0.57 s and uses no CPU at all while
+  idle. The bare `sensei-windows-x64.exe` stays one file for winget. A portable
+  copy updated by hand: delete the old `_internal` folder before unzipping.
 
 ### Fixed
 
