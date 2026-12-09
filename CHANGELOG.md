@@ -2,22 +2,27 @@
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-09
+
+Updating on Windows leaves open sessions alone, and `sensei mcp` waits with
+15 MB instead of 26 MB.
+
 ### Fixed
 - **Updating on Windows no longer ends Sensei in every open session.** The
   installer closed all `sensei mcp` processes, and Claude Code does not start a
   lost stdio server again by itself: `sensei_retrieve` was gone until the session
   was restarted. Now open sessions keep the version they started with, new ones
   get the new version under the same path, and the next update removes the files
-  nobody uses any more. Sessions of 0.3.1 keep `sensei_retrieve` and
-  `sensei_compress` through this first update; only `sensei_stats` needs a
-  restart there.
+  nobody uses any more. Sessions still running 0.3.0 or 0.3.1 keep
+  `sensei_retrieve` through this first update; if another Sensei tool reports an
+  error there, restart the session.
 - Uninstalling stops only the tray of the copy being removed, not every
   `senseiw.exe` on the machine, and also removes `sensei.log`.
 - `sensei setup-tools --status` and other output no longer fail with
   `UnicodeEncodeError` when piped on Windows.
 
 ### Changed
-- **`sensei mcp` waits with 15 MB instead of 26 MB**, ready in 0.08 s instead of
+- **`sensei mcp` waits with 15 MB instead of 26 MB**, ready in 0.1 s instead of
   0.2 s (Windows folder build, Windows 11, private bytes after `initialize`).
   The compressors are loaded by the first call that compresses, the MCP proxy
   only when servers are configured, and `sensei_retrieve` needs neither. After a
