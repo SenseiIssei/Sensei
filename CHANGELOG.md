@@ -31,6 +31,12 @@
 - Together, in the Windows release executable: `sensei mcp` holds 27.7 MB
   instead of 64.9 MB in v0.3.0, ready in 0.57 s instead of 0.90 s. See
   [docs/mcp-before-after.md](docs/mcp-before-after.md).
+- **The Windows installer and `.zip` ship a folder** instead of a one-file
+  executable. The one-file bootloader unpacked Python on every start and then
+  polled the real program ten times a second for as long as it ran. Now
+  `sensei mcp` is ready in 0.18 s instead of 0.57 s and uses no CPU at all while
+  idle. The bare `sensei-windows-x64.exe` stays one file for winget. A portable
+  copy updated by hand: delete the old `_internal` folder before unzipping.
 
 ### Fixed
 

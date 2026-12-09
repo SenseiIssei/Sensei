@@ -6,6 +6,16 @@
 #     pyinstaller packaging/sensei.spec --noconfirm
 #
 # Output: dist/sensei.exe
+#
+# With SENSEI_BUNDLE=onedir it builds a folder instead: dist/sensei/ with
+# sensei.exe, senseiw.exe and _internal/. The Windows installer and the .zip
+# ship that. A one-file executable is two processes: a bootloader that unpacks
+# Python into a temp directory on every start and then waits for the real
+# program, and on Windows PyInstaller 6 waits by polling it ten times a second.
+# For `sensei mcp`, which idles next to the editor all day, that was the only
+# thing still using CPU. The folder has one process, nothing to unpack and
+# nothing polling. The bare .exe stays one file for winget's portable install.
+import os
 import sys
 from pathlib import Path
 
@@ -78,18 +88,37 @@ pyz = PYZ(a.pure)
 # it — PyInstaller is fine with icon=None.
 _icon = here / "sensei.ico"
 
-exe = EXE(
-    pyz,
-    a.scripts,
-    a.binaries,
-    a.datas,
-    [],
-    name="sensei",
-    console=True,
-    disable_windowed_traceback=False,
-    upx=True,
-    icon=str(_icon) if _icon.exists() else None,
-)
+_onedir = os.environ.get("SENSEI_BUNDLE", "").lower() == "onedir"
+
+
+def _binary(name, console):
+    if _onedir:
+        return EXE(
+            pyz,
+            a.scripts,
+            [],
+            exclude_binaries=True,
+            name=name,
+            console=console,
+            disable_windowed_traceback=False,
+            upx=True,
+            icon=str(_icon) if _icon.exists() else None,
+        )
+    return EXE(
+        pyz,
+        a.scripts,
+        a.binaries,
+        a.datas,
+        [],
+        name=name,
+        console=console,
+        disable_windowed_traceback=False,
+        upx=True,
+        icon=str(_icon) if _icon.exists() else None,
+    )
+
+
+exe = _binary("sensei", console=True)
 
 # A second binary from the same code, built without a console.
 #
@@ -103,15 +132,9 @@ exe = EXE(
 # has already been done. `senseiw` defaults to the tray rather than to `up`,
 # because a server with no console and no icon is a process you can only stop
 # in Task Manager.
-exew = EXE(
-    pyz,
-    a.scripts,
-    a.binaries,
-    a.datas,
-    [],
-    name="senseiw",
-    console=False,
-    disable_windowed_traceback=False,
-    upx=True,
-    icon=str(_icon) if _icon.exists() else None,
-)
+exew = _binary("senseiw", console=False)
+
+if _onedir:
+    # Both executables in one folder, sharing one copy of Python and the
+    # libraries in _internal/.
+    coll = COLLECT(exe, exew, a.binaries, a.datas, upx=True, name="sensei")

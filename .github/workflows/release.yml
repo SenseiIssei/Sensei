@@ -208,6 +208,18 @@ jobs:
       - name: Build the binary
         run: pyinstaller packaging/sensei.spec --noconfirm --distpath dist-app
 
+      # The installer and the .zip ship a folder instead of the one-file .exe.
+      # On Windows the one-file bootloader stays alive next to the real program
+      # and polls it ten times a second, and unpacks Python into a temp
+      # directory on every start; a folder has neither. The bare .exe stays one
+      # file, because winget installs it as a portable single executable.
+      - name: Build the folder (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          SENSEI_BUNDLE: onedir
+        run: pyinstaller packaging/sensei.spec --noconfirm --distpath dist-dir --workpath build-dir
+
       # Asking the binary itself, because that is the thing users run. The
       # accelerator was published as a wheel for a year of releases while every
       # installed copy quietly ran without it — the wheel existing proves
@@ -216,14 +228,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          bin="dist-app/sensei"
-          [ -f "$bin.exe" ] && bin="$bin.exe"
-          if "$bin" doctor 2>&1 | grep -qi "accelerator .*not installed"; then
-            echo "::error::the binary was built without the Rust accelerator"
-            "$bin" doctor 2>&1 | grep -i accelerator || true
-            exit 1
-          fi
-          echo "accelerator is in the binary"
+          bins="dist-app/sensei"
+          [ -f "dist-app/sensei.exe" ] && bins="dist-app/sensei.exe dist-dir/sensei/sensei.exe"
+          for bin in $bins; do
+            if "$bin" doctor 2>&1 | grep -qi "accelerator .*not installed"; then
+              echo "::error::$bin was built without the Rust accelerator"
+              "$bin" doctor 2>&1 | grep -i accelerator || true
+              exit 1
+            fi
+            echo "accelerator is in $bin"
+          done
 
       # ── Windows: the bare .exe, plus a .zip for Scoop ──
       # Scoop wants an archive it can extract and a sha256 it can pin. Handing
@@ -239,7 +253,9 @@ jobs:
           # commands into; `senseiw.exe` has no console and is what belongs in a
           # shortcut or a startup entry. Shipping only the first means a portable
           # install has no way to run in the background without a window.
-          (cd dist-app && 7z a -tzip "../out/sensei-${{ matrix.label }}.zip" sensei.exe senseiw.exe)
+          # They come from the folder build, at the root of the archive with
+          # the _internal/ they share, so Scoop's `bin: sensei.exe` still holds.
+          (cd dist-dir/sensei && 7z a -tzip "../../out/sensei-${{ matrix.label }}.zip" .)
 
       # A real installer, because "download an .exe and put it somewhere" is not
       # what most people mean by installing something. Per-user, no elevation:
@@ -270,8 +286,7 @@ jobs:
 
           "$iscc" //Qp \
             "//DAppVersion=${version}" \
-            "//DSourceExe=..\\dist-app\\sensei.exe" \
-            "//DSourceExeW=..\\dist-app\\senseiw.exe" \
+            "//DSourceDir=..\\dist-dir\\sensei" \
             packaging/sensei.iss
           cp packaging/Output/sensei-setup-*.exe out/
 
