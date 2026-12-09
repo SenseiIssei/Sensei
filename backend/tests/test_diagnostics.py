@@ -7,6 +7,7 @@ is not a diagnostic is untouched, and the original comes back byte for byte.
 from __future__ import annotations
 
 import re
+import time
 from pathlib import Path
 
 import pytest
@@ -199,6 +200,16 @@ def test_blocks_of_different_kinds_are_left_alone() -> None:
         )
     )
     assert _compress(text) == text
+
+
+def test_a_header_full_of_names_is_not_slow() -> None:
+    names = "".join(f"`n{i}`" for i in range(20_000))
+    labels = "".join(f"`m{i}`" for i in range(20_000))
+    lines = [f"warning: {names}", " --> a:1", f"  | ^ {labels}", ""]
+    text = "\n".join(lines * 3)
+    started = time.perf_counter()
+    _compress(text)
+    assert time.perf_counter() - started < 5
 
 
 class TestRouting:

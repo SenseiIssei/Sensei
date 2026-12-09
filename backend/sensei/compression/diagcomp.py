@@ -48,6 +48,9 @@ MIN_BLOCKS = 3
 MIN_SHARE = 0.5
 # Blocks of one kind that stay whole.
 KEEP = 1
+# Names taken from one header. More than a few is not a compiler talking, and each
+# is looked for in every quoted word of the block.
+MAX_NAMES = 8
 
 
 @dataclass
@@ -78,7 +81,9 @@ def _blocks(lines: list[str]) -> list[_Block]:
             ):
                 break
             j += 1
-        out.append(_Block(i, j, m.group(1), list(dict.fromkeys(_QUOTED.findall(lines[i])))))
+        out.append(
+            _Block(i, j, m.group(1), list(dict.fromkeys(_QUOTED.findall(lines[i])))[:MAX_NAMES])
+        )
         i = j
     return out
 
