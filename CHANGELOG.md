@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+### Changed
+- **The tool-output hook reaches more of what an agent actually reads.** On 75,700
+  real tool outputs of one week (123 million characters) it now saves 3.1 % of
+  the text instead of 2.7 %. Outputs from 500 characters on are looked at, not from
+  2,000, and how much has to be saved depends on what happened to the text: 5 %
+  is enough when lines were only regrouped or folded, 15 % as before when
+  something was cut, 30 % when it was cut from a short output.
+  `SENSEI_HOOK_MIN_CHARS` and `SENSEI_HOOK_MIN_SAVING` still set both.
+- **Claude Code's PowerShell tool goes through the hook** like Bash. Existing
+  setups get the new matcher the next time Sensei connects.
+
+### Fixed
+- German error lines (`Fehler`, `fehlgeschlagen`, `Warnung`) count as important in
+  logs. MSVC, MSBuild and PowerShell print them on a German Windows, and the log
+  compressor could cut them.
+- The hook no longer writes an original to disk for an output it then leaves
+  as it was.
+
 ## [0.3.2] - 2026-12-09
 
 Updating on Windows leaves open sessions alone, and `sensei mcp` waits with

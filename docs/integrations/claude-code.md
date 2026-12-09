@@ -3,8 +3,8 @@
 By default, `sensei connect` sets up two things for Claude Code:
 
 1. **A PostToolUse hook** in `~/.claude/settings.json`. After every `Bash`,
-   `Grep`, `Glob`, `WebFetch`, `WebSearch` or MCP tool call, Claude Code POSTs
-   the result to `http://127.0.0.1:7000/hooks/claude/post-tool-use`. Sensei
+   `PowerShell`, `Grep`, `Glob`, `WebFetch`, `WebSearch` or MCP tool call, Claude
+   Code POSTs the result to `http://127.0.0.1:7000/hooks/claude/post-tool-use`. Sensei
    answers with `updatedToolOutput`, a compressed version in the same shape.
 2. **Sensei's MCP server**, registered at user scope in `~/.claude.json`, so
    the model can call `sensei_retrieve` for the exact original of anything
@@ -15,7 +15,7 @@ By default, `sensei connect` sets up two things for Claude Code:
   "hooks": {
     "PostToolUse": [
       {
-        "matcher": "Bash|Grep|Glob|WebFetch|WebSearch|mcp__.*",
+        "matcher": "Bash|PowerShell|Grep|Glob|WebFetch|WebSearch|mcp__.*",
         "hooks": [{ "type": "http", "url": "http://127.0.0.1:7000/hooks/claude/post-tool-use", "timeout": 15 }]
       }
     ]
@@ -45,9 +45,12 @@ If `CLAUDE_CONFIG_DIR` is set, both files live in that directory instead:
 - `Read`, `Edit`, `Write`, `NotebookEdit` and every other tool not in the
   matcher above. Edit matches `old_string` against what Read returned, so the
   model must see files byte for byte.
-- Code inside a Bash or Grep result is kept byte-exact (`edit_target`).
-- Outputs under 2,000 characters are left alone, and so are outputs that would
-  shrink by less than 15%.
+- Code inside a Bash, PowerShell or Grep result is kept byte-exact (`edit_target`).
+- Outputs under 500 characters are left alone (`SENSEI_HOOK_MIN_CHARS`), and so
+  are outputs that would shrink too little, the retrieve hint included:
+  less than 15% (`SENSEI_HOOK_MIN_SAVING`) when something was cut, 30% when it was
+  cut from an output under 2,000 characters, 5% when lines were only regrouped
+  or folded and everything is still there.
 - Sensei's own MCP tools are never compressed: `sensei_retrieve` returns an
   original on purpose.
 
