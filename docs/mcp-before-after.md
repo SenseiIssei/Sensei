@@ -31,12 +31,37 @@ What this says:
   agent reads are file contents that have to reach the model byte for byte. See
   [benchmarks.md](benchmarks.md).
 
-The MCP server itself, measured with
-[lean-agent](https://github.com/SenseiIssei/lean-agent)'s `measure.ps1` while
-idle: 63 MB private bytes, 0 % CPU, 0 CPU cycles per second. Since then
-`sensei mcp` answers stdio without the MCP Python SDK; from source that took it
-from 64 MB to 30 MB after `initialize`. Reading the settings without
-pydantic-settings took it to 20 MB, still 0 cycles while idle. Three starts on
-the same machine answered `initialize` after 10.1 s, 15.7 s and 1.7 s. The
-Windows release is a single-file executable that unpacks itself on every start,
-which is the likely cause of the slow ones.
+## The MCP server itself
+
+`sensei mcp` runs next to the editor for as long as the editor is open, so what it
+holds while idle matters more than how fast it compresses. Measured on Windows 11
+with the release build (PyInstaller one-file `sensei.exe`, built as in
+`release.yml`), the same pytest log through `sensei_compress`, median of five
+starts:
+
+| | v0.3.0 (installed) | before #190, same toolchain | after #190 and #192 |
+|---|---|---|---|
+| private bytes after `initialize` | 59.2 MB | 58.5 MB | 26.2 MB |
+| private bytes after a compression | 62.9 MB | 58.5 MB | 26.2 MB |
+| plus the bootloader process | 1.4 MB | 1.4 MB | 1.4 MB |
+| total for the process tree | 64.9 MB | 60.2 MB | 27.7 MB |
+| ready for `initialize` after | 0.90 s | 0.90 s | 0.57 s |
+
+From source (`python -m sensei.cli mcp`) it is 64.9 MB before and 19.8 MB after,
+ready in 1.15 s before and 0.17 s after. The release carries more because the
+one-file executable unpacks a full Python and its extension modules.
+
+What changed: over stdio the server answers without the MCP Python SDK (#190),
+and settings are read without pydantic-settings (#192). Handshake, tool list and
+results are the same.
+
+Idle, the server process itself uses 0 CPU cycles per second. The one-file
+bootloader does not: it is a second process that waits for the server and
+cleans up the unpacked files afterwards, and PyInstaller 6.22 waits by polling
+the child ten times a second (`WaitForSingleObject(child, 100)` in a loop in
+`bootloader/src/pyi_utils_win32.c`). That costs about 750,000 cycles per second
+in every build measured here, v0.3.0 included: small, but not zero. A one-folder
+build would have no bootloader process and no unpacking on start.
+
+Earlier, cold starts of the v0.3.0 executable took 10.1 s, 15.7 s and 1.7 s,
+most likely the unpacking on a cold disk cache. The starts above were warm.
