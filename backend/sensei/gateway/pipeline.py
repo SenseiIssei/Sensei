@@ -143,10 +143,14 @@ def _tokens(value: Any) -> int:
 
 
 class _Builder:
-    def __init__(self, api: str, compress_text: CompressText, ccr_on: bool) -> None:
+    def __init__(
+        self, api: str, compress_text: CompressText, ccr_on: bool, retrievable: bool
+    ) -> None:
         self.api = api
         self.compress_text = compress_text
         self.ccr_on = ccr_on
+        # Whether the model has any tool that takes the id in a marker.
+        self.retrievable = retrievable
         # Calls of Sensei's own MCP tools. Their results are what the model asked
         # for after (or instead of) compression: shortening them again hands it
         # the marker it was trying to get behind, every time it asks.
@@ -163,6 +167,10 @@ class _Builder:
                 after += max(0, (len(annotated) - len(new)) // 4)
                 saved = max(0, before - after)
                 new = annotated
+        elif not self.retrievable and isinstance(new, str) and new != value:
+            # The compressors write the id into their own markers. Only this
+            # block's: one that was in the text already came from somewhere else.
+            new = new.replace(f"; retrieve ccr={ccr.ccr_id(value)}]", "]")
         tally.add(before, after, saved, blocks)
         return new
 
@@ -376,7 +384,8 @@ def prepare(
     if body.get("cache_control"):  # automatic caching: the provider holds it all
         plan.frozen = len(stripped)
 
-    builder = _Builder(api, compress_text, ccr_on=inject)
+    retrievable = inject or ccr.can_retrieve(api, tool_list)
+    builder = _Builder(api, compress_text, ccr_on=inject, retrievable=retrievable)
     index = dedup.DedupIndex(settings.gateway_dedup_min_lines, settings.gateway_dedup_min_chars)
     reuse_counts: list[Counts] = list(plan.sticky.get("counts", []))[: plan.reuse]
     if len(reuse_counts) < plan.reuse:

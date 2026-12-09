@@ -22,6 +22,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from sensei import savings as savings_mod
+from sensei.compression.ccr import CCRStore
+from sensei.compression.router import ContentRouter
 from sensei.config import settings
 from sensei.gateway import ccr, extras, session, tools
 from sensei.gateway.session import canon, live_zone, strip_cache_control
@@ -93,6 +95,11 @@ def upstream(monkeypatch: pytest.MonkeyPatch, tmp_path):
         return httpx.AsyncClient(base_url=base, transport=httpx.MockTransport(dispatch))
 
     monkeypatch.setattr(gateway, "_pooled_client", factory)
+    # The router a running server has (sensei.main's lifespan makes it): with a
+    # store, so the compressors put ids into their own markers.
+    router = ContentRouter(ccr_store=CCRStore(tmp_path / "ccr"), enable_caching=True)
+    monkeypatch.setattr(gateway, "_content_router", router)
+    monkeypatch.setattr(ccr.store, "fallback", router.retrieve_original)
     for name, value in {
         "upstream_retry_max_wait": 0.0,
         "redaction_enabled": False,
@@ -818,9 +825,24 @@ class TestOAuthPassthrough:
         assert body["tools"] == many
         assert sent[-1].headers["authorization"] == "Bearer sk-ant-oat01-test"
         assert "oauth-2025-04-20" in sent[-1].headers["anthropic-beta"]
+        # Nothing here could resolve an id, so the markers come without one.
+        assert "[sensei: " in canon(body["messages"])
         assert not ccr.MARKER_RE.search(canon(body["messages"]))
         # Messages are still compressed, and the client's marker stays put.
         assert strip_cache_control(body["messages"])[1] == strip_cache_control(msgs)[1]
+
+    def test_a_client_with_the_mcp_server_keeps_the_ids(self, client, upstream):
+        sent, handlers = upstream
+        handlers["*"] = lambda r: _anthropic_reply()
+        own = {**TOOLS[0], "name": "mcp__sensei__sensei_retrieve"}
+        resp = client.post(
+            "/v1/messages",
+            json={"model": "m", "tools": [*TOOLS, own], "messages": _turns(2)[1]},
+            headers={"authorization": "Bearer sk-ant-oat01-test"},
+        )
+        assert resp.status_code == 200
+        found = ccr.MARKER_RE.search(canon(_body(sent[-1])["messages"]))
+        assert found and ccr.store.get(found.group(2))
 
     def test_detection(self):
         from sensei.gateway.pipeline import is_oauth
