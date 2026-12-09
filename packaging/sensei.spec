@@ -6,6 +6,17 @@
 #     pyinstaller packaging/sensei.spec --noconfirm
 #
 # Output: dist/sensei.exe
+#
+# With SENSEI_BUNDLE=onedir it builds a folder instead: dist/sensei/ with
+# sensei.exe, senseiw.exe and _internal-<version>/. The Windows installer and the .zip
+# ship that. A one-file executable is two processes: a bootloader that unpacks
+# Python into a temp directory on every start and then waits for the real
+# program, and on Windows PyInstaller 6 waits by polling it ten times a second.
+# For `sensei mcp`, which idles next to the editor all day, that was the only
+# thing still using CPU. The folder has one process, nothing to unpack and
+# nothing polling. The bare .exe stays one file for winget's portable install.
+import os
+import re
 import sys
 from pathlib import Path
 
@@ -57,7 +68,7 @@ hiddenimports = (
     + collect_submodules("uvicorn")
     + _mcp
     + _accel
-    + ["fastapi", "pydantic", "pydantic_settings", "httpx", "tiktoken", "anyio", "starlette"]
+    + ["fastapi", "pydantic", "httpx", "tiktoken", "anyio", "starlette"]
 )
 
 a = Analysis(
@@ -68,7 +79,20 @@ a = Analysis(
     hiddenimports=hiddenimports,
     hookspath=[],
     runtime_hooks=[],
-    excludes=["torch", "transformers", "vllm", "llama_cpp", "PySide6"],
+    # setuptools is a build tool that some dependency mentions. Bundled, it also
+    # brings a runtime hook that imports it, distutils, http and email in every
+    # process before our own code runs: more than `sensei mcp` itself needs.
+    excludes=[
+        "torch",
+        "transformers",
+        "vllm",
+        "llama_cpp",
+        "PySide6",
+        "setuptools",
+        "_distutils_hack",
+        "pkg_resources",
+        "distutils",
+    ],
     noarchive=False,
 )
 pyz = PYZ(a.pure)
@@ -78,18 +102,46 @@ pyz = PYZ(a.pure)
 # it — PyInstaller is fine with icon=None.
 _icon = here / "sensei.ico"
 
-exe = EXE(
-    pyz,
-    a.scripts,
-    a.binaries,
-    a.datas,
-    [],
-    name="sensei",
-    console=True,
-    disable_windowed_traceback=False,
-    upx=True,
-    icon=str(_icon) if _icon.exists() else None,
-)
+_onedir = os.environ.get("SENSEI_BUNDLE", "").lower() == "onedir"
+
+# The version is in the name so that an update can put a new folder next to the
+# old one. Every open editor session runs a `sensei mcp` out of it, and Windows
+# neither replaces files in use nor would those sessions survive it.
+_version = re.search(
+    r'^__version__ = "(.+?)"', (repo / "backend/sensei/__init__.py").read_text("utf-8"), re.M
+).group(1)
+_library = f"_internal-{_version}"
+
+
+def _binary(name, console):
+    if _onedir:
+        return EXE(
+            pyz,
+            a.scripts,
+            [],
+            exclude_binaries=True,
+            name=name,
+            contents_directory=_library,
+            console=console,
+            disable_windowed_traceback=False,
+            upx=True,
+            icon=str(_icon) if _icon.exists() else None,
+        )
+    return EXE(
+        pyz,
+        a.scripts,
+        a.binaries,
+        a.datas,
+        [],
+        name=name,
+        console=console,
+        disable_windowed_traceback=False,
+        upx=True,
+        icon=str(_icon) if _icon.exists() else None,
+    )
+
+
+exe = _binary("sensei", console=True)
 
 # A second binary from the same code, built without a console.
 #
@@ -103,15 +155,9 @@ exe = EXE(
 # has already been done. `senseiw` defaults to the tray rather than to `up`,
 # because a server with no console and no icon is a process you can only stop
 # in Task Manager.
-exew = EXE(
-    pyz,
-    a.scripts,
-    a.binaries,
-    a.datas,
-    [],
-    name="senseiw",
-    console=False,
-    disable_windowed_traceback=False,
-    upx=True,
-    icon=str(_icon) if _icon.exists() else None,
-)
+exew = _binary("senseiw", console=False)
+
+if _onedir:
+    # Both executables in one folder, sharing one copy of Python and the
+    # libraries in _internal-<version>/.
+    coll = COLLECT(exe, exew, a.binaries, a.datas, upx=True, name="sensei")

@@ -16,22 +16,37 @@
 ; that no longer exists would break Claude Code, Cursor and the rest with a
 ; "connection refused" that never mentions Sensei.
 ;
-;   iscc packaging\sensei.iss /DAppVersion=0.3.0 /DSourceExe=..\dist-app\sensei.exe
+; It installs the folder build, not the one-file executable: one process,
+; instead of a bootloader that unpacks Python on every start and then polls the
+; real program ten times a second for as long as it runs.
+;
+;   set SENSEI_BUNDLE=onedir
+;   pyinstaller packaging\sensei.spec --noconfirm --distpath dist-dir
+;   iscc packaging\sensei.iss /DAppVersion=0.3.2 /DSourceDir=..\dist-dir\sensei
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
 ; Relative to this file, i.e. to packaging/ — so the defaults have to climb out
 ; of it. They read `dist-app\...` and resolved to `packaging\dist-app\...`,
-; which exists nowhere. The release workflow passed an explicit `..\` path for
-; SourceExe and nothing at all for SourceExeW, so the broken default was what
-; got used and the Windows installer job failed on a missing file.
-#ifndef SourceExe
-  #define SourceExe "..\dist-app\sensei.exe"
+; which exists nowhere, and the Windows installer job failed on a missing file.
+#ifndef SourceDir
+  #define SourceDir "..\dist-dir\sensei"
 #endif
-#ifndef SourceExeW
-  #define SourceExeW "..\dist-app\senseiw.exe"
+
+; The folder with Python and the libraries carries the version in its name (see
+; sensei.spec), so an update adds one instead of overwriting the one that open
+; sessions are running from. Its name is read from the build rather than put
+; together from AppVersion: sensei.exe has the name compiled in.
+#define LibSearch FindFirst(AddBackslash(SourcePath) + SourceDir + "\_internal-*", faDirectory)
+#if !LibSearch
+  #define LibSearch FindFirst(SourceDir + "\_internal-*", faDirectory)
 #endif
+#if !LibSearch
+  #error No _internal-<version> folder in SourceDir. Build it with SENSEI_BUNDLE=onedir.
+#endif
+#define Library FindGetFileName(LibSearch)
+#expr FindClose(LibSearch)
 
 #define AppName "Sensei"
 #define AppPublisher "SenseiIssei"
@@ -59,11 +74,11 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\sensei.exe
 SetupIconFile=sensei.ico
-; `sensei update` runs this installer silently while Sensei itself is running.
-; Restart Manager closes it so its files can be replaced; the [Run] entry
-; below starts it again afterwards.
-CloseApplications=force
-RestartApplications=no
+; Every open Claude Code, Cursor or Codex session has its own `sensei mcp`
+; running from this folder, and Claude Code does not start a lost one again by
+; itself. `CloseApplications=force` ended all of them on every update.
+; Nothing needs closing: see "Updating while Sensei is in use" in [Code].
+CloseApplications=no
 ; The PATH entry below takes effect in new terminals without signing out.
 ChangesEnvironment=yes
 
@@ -81,8 +96,17 @@ Name: "wiretools"; Description: "Connect the AI tools already on this machine"; 
 ; `sensei.exe` has a console and is what you type commands into; `senseiw.exe`
 ; has none and is what every shortcut points at, so nothing the user clicks
 ; ever puts a black rectangle on their desktop.
-Source: "{#SourceExe}"; DestDir: "{app}"; DestName: "sensei.exe"; Flags: ignoreversion
-Source: "{#SourceExeW}"; DestDir: "{app}"; DestName: "senseiw.exe"; Flags: ignoreversion
+; Both sit in one folder with _internal-<version>\, the Python and libraries
+; they share. The libraries come first and the two programs last: whatever
+; starts in between still finds the old program with its old libraries.
+Source: "{#SourceDir}\{#Library}\*"; DestDir: "{app}\{#Library}"; Check: LibraryIsFree; \
+  Flags: ignoreversion recursesubdirs createallsubdirs
+; The program once more, next to its libraries, under a name no update replaces.
+; A running sensei.exe loads the rest of its code from here (launcher.py).
+Source: "{#SourceDir}\sensei.exe"; DestDir: "{app}\{#Library}"; DestName: "sensei.bundle"; \
+  Check: LibraryIsFree; Flags: ignoreversion
+Source: "{#SourceDir}\sensei.exe"; DestDir: "{app}"; BeforeInstall: MoveAside('sensei.exe'); Flags: ignoreversion
+Source: "{#SourceDir}\senseiw.exe"; DestDir: "{app}"; BeforeInstall: MoveAside('senseiw.exe'); Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 
@@ -127,9 +151,6 @@ Filename: "{app}\senseiw.exe"; Parameters: "tray --no-browser"; WorkingDir: "{ap
   Flags: nowait; Check: WizardSilent
 
 [UninstallRun]
-; A running tray holds senseiw.exe open, and Windows will not delete it.
-Filename: "{sys}\taskkill.exe"; Parameters: "/IM senseiw.exe /F"; \
-  RunOnceId: "StopTray"; Flags: runhidden waituntilterminated
 ; `sensei autostart on` writes a Run key the installer did not create.
 Filename: "{app}\sensei.exe"; Parameters: "autostart off"; WorkingDir: "{app}"; \
   RunOnceId: "AutostartOff"; Flags: runhidden waituntilterminated
@@ -147,6 +168,11 @@ Type: filesandordirs; Name: "{app}\.sensei_sessions"
 Type: filesandordirs; Name: "{app}\.sensei_memory"
 Type: files; Name: "{app}\.sensei_savings.db*"
 Type: files; Name: "{app}\.sensei_audit.jsonl"
+Type: files; Name: "{app}\sensei.log"
+Type: files; Name: "{app}\sensei-error.log"
+; Versions that were still in use at the last update.
+Type: filesandordirs; Name: "{app}\_internal*"
+Type: files; Name: "{app}\*.exe.old*"
 Type: dirifempty; Name: "{app}"
 
 [Registry]
@@ -157,6 +183,129 @@ Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; \
   ValueData: "{olddata};{app}"; Check: NeedsAddPath(ExpandConstant('{app}'))
 
 [Code]
+// Updating while Sensei is in use.
+//
+// Windows does not let a running program be deleted or overwritten, but it does
+// let it be renamed. So the old sensei.exe is moved aside, the new one takes its
+// name, and the new libraries go into a folder of their own. Open sessions keep
+// running the version they started with; every new one gets the new version,
+// under the same path as before. Old files are removed by the first update that
+// finds them unused.
+
+var
+  LibraryBusy: Boolean;
+
+// A DLL that some process has loaded cannot be opened for writing.
+function InUse(Dir: String): Boolean;
+var
+  Found: TFindRec;
+  Dll: TFileStream;
+begin
+  Result := False;
+  if FindFirst(Dir + '\python3*.dll', Found) then
+  try
+    repeat
+      try
+        Dll := TFileStream.Create(Dir + '\' + Found.Name, fmOpenReadWrite or fmShareDenyNone);
+        Dll.Free;
+      except
+        Result := True;
+      end;
+    until Result or not FindNext(Found);
+  finally
+    FindClose(Found);
+  end;
+end;
+
+// False when this very version is installed again while it is running: its
+// libraries are in use, and the same ones already.
+function LibraryIsFree: Boolean;
+begin
+  Result := not LibraryBusy;
+end;
+
+procedure MoveAside(Name: String);
+var
+  Path: String;
+  I: Integer;
+begin
+  Path := ExpandConstant('{app}\') + Name;
+  if not FileExists(Path) then
+    exit;
+  I := 1;
+  while FileExists(Path + '.old' + IntToStr(I)) do
+    I := I + 1;
+  RenameFile(Path, Path + '.old' + IntToStr(I));
+end;
+
+procedure RemoveUnusedVersions;
+var
+  App: String;
+  Found: TFindRec;
+begin
+  App := ExpandConstant('{app}\');
+  if FindFirst(App + '*.exe.old*', Found) then
+  try
+    repeat
+      DeleteFile(App + Found.Name);
+    until not FindNext(Found);
+  finally
+    FindClose(Found);
+  end;
+  if FindFirst(App + '_internal*', Found) then
+  try
+    repeat
+      if (CompareText(Found.Name, '{#Library}') <> 0) and not InUse(App + Found.Name) then
+        DelTree(App + Found.Name, True, True, True);
+    until not FindNext(Found);
+  finally
+    FindClose(Found);
+  end;
+end;
+
+// The tray is the gateway every tool talks to, so it has to move to the new
+// version now; the [Run] entry for silent installs starts it again. Only the
+// one from this folder: another copy of Sensei is none of this installer's
+// business, and `taskkill /IM` cannot tell them apart. That is the fallback for
+// a machine where WMI does not answer.
+procedure StopTray;
+var
+  Locator, Service, Trays: Variant;
+  Path: String;
+  I, Code: Integer;
+begin
+  Path := ExpandConstant('{app}\senseiw.exe');
+  StringChangeEx(Path, '\', '\\', True);
+  StringChangeEx(Path, '''', '\''', True);
+  try
+    Locator := CreateOleObject('WbemScripting.SWbemLocator');
+    Service := Locator.ConnectServer('.', 'root\CIMV2');
+    Trays := Service.ExecQuery('SELECT * FROM Win32_Process WHERE ExecutablePath = ''' + Path + '''');
+    for I := 0 to Trays.Count - 1 do
+      Trays.ItemIndex(I).Terminate;
+    // The port and the files are released a moment after the process is gone.
+    if Trays.Count > 0 then
+      Sleep(1000);
+  except
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM senseiw.exe /F', '', SW_HIDE,
+      ewWaitUntilTerminated, Code);
+    Sleep(1000);
+  end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  StopTray;
+  LibraryBusy := InUse(ExpandConstant('{app}\{#Library}'));
+  Result := '';
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+    RemoveUnusedVersions;
+end;
+
 function NeedsAddPath(Dir: string): Boolean;
 var
   Paths: string;
@@ -174,6 +323,9 @@ var
   Paths, Dir: string;
   P: Integer;
 begin
+  // Windows will not delete a senseiw.exe that is running.
+  if CurUninstallStep = usUninstall then
+    StopTray;
   if CurUninstallStep <> usPostUninstall then
     exit;
   if not RegQueryStringValue(HKCU, 'Environment', 'Path', Paths) then

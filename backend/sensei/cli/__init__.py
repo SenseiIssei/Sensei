@@ -25,11 +25,18 @@ import sys
 
 from sensei import __version__
 
-# Re-exported for backwards compatibility: `python -m sensei.cli` and anything
-# importing cli_chat from here keep working.
-from sensei.cli.chat import cli_chat
-
 __all__ = ["cli_chat", "main"]
+
+
+def __getattr__(name: str) -> object:
+    # cli_chat is re-exported for anything importing it from here, but only on
+    # request: chat pulls in asyncio and ssl, about 5 MB that `sensei mcp` and
+    # the other commands would otherwise carry for their whole life.
+    if name == "cli_chat":
+        from sensei.cli.chat import cli_chat
+
+        return cli_chat
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -254,7 +261,30 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _utf8_output() -> None:
+    """Never die on a character the output stream can't encode.
+
+    A Windows console is written in UTF-16 and takes anything. Redirected to a
+    pipe or a file (Git Bash, an installer log, `| more`), Python falls back to
+    the ANSI code page, and the first `→` in `setup-tools --status` raised
+    UnicodeEncodeError halfway through the table. Pipes get UTF-8, which is
+    what every shell on the other end expects; nothing raises either way.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        try:
+            if stream.isatty():
+                reconfigure(errors="replace")
+            else:
+                reconfigure(encoding="utf-8", errors="replace")
+        except (OSError, ValueError):
+            pass
+
+
 def main(argv: list[str] | None = None) -> int:
+    _utf8_output()
     parser = _build_parser()
     args = parser.parse_args(argv)
 

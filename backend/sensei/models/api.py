@@ -34,8 +34,8 @@ class APIModelProvider(ModelProvider):
     # settings said one model while the fallback below still said gpt-4o.
     PROVIDER_DEFAULTS: ClassVar[dict[str, dict[str, str]]] = {
         name: {
-            "base_url": Settings.model_fields[f"{name}_api_base_url"].default,
-            "model": Settings.model_fields[f"{name}_api_model"].default,
+            "base_url": Settings.defaults()[f"{name}_api_base_url"],
+            "model": Settings.defaults()[f"{name}_api_model"],
         }
         for name in (
             "zai", "openrouter", "huggingface", "openai", "anthropic", "google", "groq",

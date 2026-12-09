@@ -30,8 +30,25 @@ powershell -ExecutionPolicy Bypass -File packaging\build_exe.ps1
 
 Under the hood this uses [`packaging/sensei.spec`](sensei.spec) with
 [`packaging/launcher.py`](launcher.py) as the entry point. Ship `dist\sensei.exe`
-— double-click to run. (For a signed installer, wrap it with Inno Setup or NSIS;
-a `.iss` template is a good next addition.)
+and double-click to run.
+
+The Windows installer ([`sensei.iss`](sensei.iss)) and the release `.zip` ship
+a folder instead: `SENSEI_BUNDLE=onedir` makes the same spec build
+`sensei.exe`, `senseiw.exe` and the `_internal-<version>\` they share. A
+one-file `.exe` runs as two processes, a bootloader that unpacks Python on every
+start and then polls the real program ten times a second, and the folder has
+neither.
+
+The version is in the folder name so that the installer can update while editor
+sessions have `sensei mcp` running: it renames the old programs, puts the new
+libraries next to the old ones and restarts only the tray. The next update
+removes what is no longer in use.
+
+```powershell
+$env:SENSEI_BUNDLE = "onedir"
+pyinstaller packaging\sensei.spec --noconfirm --distpath dist-dir
+iscc packaging\sensei.iss /DAppVersion=0.3.2 /DSourceDir=..\dist-dir\sensei
+```
 
 ## 3. VS Code extension
 

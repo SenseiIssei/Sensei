@@ -413,19 +413,22 @@ def apply_update(release: dict | None = None) -> str:
     downloaded = _verified_download(release, name, workdir)
 
     if kind == "windows-installer":
-        # The installer closes the running copy itself (Restart Manager) and
-        # keeps the user's tasks — autostart, wired tools — as they were.
+        # The installer restarts the tray, leaves running `sensei mcp` processes
+        # alone, and keeps the user's tasks — autostart, wired tools — as they were.
         subprocess.Popen(  # noqa: S603
             [str(downloaded), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART"],
             close_fds=True,
         )
-        return f"Installing Sensei {version}; the installer takes it from here."
+        return (
+            f"Installing Sensei {version}; the installer takes it from here. AI tools that "
+            "are open keep working and use the new version from their next start."
+        )
 
     current = Path(os.environ.get("APPIMAGE") or sys.executable).resolve()
     if kind == "windows-portable":
         return (
-            f"Sensei {version} downloaded and verified: {downloaded}. Unzip it over "
-            f"{current.parent} once Sensei has quit."
+            f"Sensei {version} downloaded and verified: {downloaded}. Once Sensei has "
+            f"quit, delete the _internal folders in {current.parent} and unzip it there."
         )
     if name.endswith(".tar.gz"):
         with tarfile.open(downloaded) as archive:
