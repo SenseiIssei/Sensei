@@ -57,7 +57,7 @@ hiddenimports = (
     + collect_submodules("uvicorn")
     + _mcp
     + _accel
-    + ["fastapi", "pydantic", "pydantic_settings", "httpx", "tiktoken", "anyio", "starlette"]
+    + ["fastapi", "pydantic", "httpx", "tiktoken", "anyio", "starlette"]
 )
 
 a = Analysis(

@@ -25,11 +25,18 @@ import sys
 
 from sensei import __version__
 
-# Re-exported for backwards compatibility: `python -m sensei.cli` and anything
-# importing cli_chat from here keep working.
-from sensei.cli.chat import cli_chat
-
 __all__ = ["cli_chat", "main"]
+
+
+def __getattr__(name: str) -> object:
+    # cli_chat is re-exported for anything importing it from here, but only on
+    # request: chat pulls in asyncio and ssl, about 5 MB that `sensei mcp` and
+    # the other commands would otherwise carry for their whole life.
+    if name == "cli_chat":
+        from sensei.cli.chat import cli_chat
+
+        return cli_chat
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def _build_parser() -> argparse.ArgumentParser:
