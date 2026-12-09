@@ -4,7 +4,7 @@
 
 ### Changed
 - **The tool-output hook reaches more of what an agent actually reads.** On 75,700
-  real tool outputs of one week (123 million characters) it now saves 3.1 % of
+  real tool outputs of one week (123 million characters) it now saves 3.2 % of
   the text instead of 2.7 %. Outputs from 500 characters on are looked at, not from
   2,000, and how much has to be saved depends on what happened to the text: 5 %
   is enough when lines were only regrouped or folded, 15 % as before when
@@ -23,6 +23,11 @@
   `SENSEI_CCR_TTL_HOURS` and `SENSEI_CCR_MAX_MB` set both. `install.py` no longer
   writes the old value into a new `.env`; an existing `.env` with
   `SENSEI_CCR_TTL_HOURS=24` keeps it.
+- **Repeated compiler and linter diagnostics become one line each.** Forty `F401`
+  blocks from ruff came through in full, as "code". Now the first block of each
+  kind stays whole; a later one keeps its header, its location and every label,
+  note or suggestion the first one did not have. Only the source excerpt goes, and
+  the original is retrievable. Works for rustc, clippy and ruff.
 
 ### Fixed
 - German error lines (`Fehler`, `fehlgeschlagen`, `Warnung`) count as important in
