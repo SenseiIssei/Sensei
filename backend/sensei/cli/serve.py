@@ -50,8 +50,7 @@ def run(
     open_browser: bool = True,
     reload: bool = False,
 ) -> int:
-    import uvicorn
-
+    from sensei import server
     from sensei.main import app
 
     port = port or settings.port
@@ -95,11 +94,10 @@ def run(
 
     # Ctrl+C is how you stop a server, not an error.
     with contextlib.suppress(KeyboardInterrupt):
-        uvicorn.run(
-            "sensei.main:app" if reload else app,
-            host=host,
-            port=port,
-            reload=reload,
-            log_level="info",
-        )
+        if reload:
+            import uvicorn
+
+            uvicorn.run("sensei.main:app", host=host, port=port, reload=True, log_level="info")
+        else:
+            server.run(app, host=host, port=port, log_level="info")
     return 0

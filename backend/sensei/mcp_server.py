@@ -705,7 +705,7 @@ def run(
         proxy_tools=with_proxy,
     )
 
-    import uvicorn
+    from sensei import server
 
     path = "/sse" if transport == "sse" else "/mcp"
     print(f"Sensei MCP ({transport}) on http://{host}:{port}{path}", file=sys.stderr)
@@ -718,5 +718,5 @@ def run(
         )
     if not with_proxy:
         print("Proxy tools (sensei_find_tools / sensei_call_tool) are off.", file=sys.stderr)
-    uvicorn.run(app, host=host, port=port, log_level="warning")
+    server.run(app, host=host, port=port, log_level="warning")
     return 0
