@@ -261,7 +261,30 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _utf8_output() -> None:
+    """Never die on a character the output stream can't encode.
+
+    A Windows console is written in UTF-16 and takes anything. Redirected to a
+    pipe or a file (Git Bash, an installer log, `| more`), Python falls back to
+    the ANSI code page, and the first `→` in `setup-tools --status` raised
+    UnicodeEncodeError halfway through the table. Pipes get UTF-8, which is
+    what every shell on the other end expects; nothing raises either way.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        try:
+            if stream.isatty():
+                reconfigure(errors="replace")
+            else:
+                reconfigure(encoding="utf-8", errors="replace")
+        except (OSError, ValueError):
+            pass
+
+
 def main(argv: list[str] | None = None) -> int:
+    _utf8_output()
     parser = _build_parser()
     args = parser.parse_args(argv)
 

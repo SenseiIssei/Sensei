@@ -254,7 +254,7 @@ jobs:
           # shortcut or a startup entry. Shipping only the first means a portable
           # install has no way to run in the background without a window.
           # They come from the folder build, at the root of the archive with
-          # the _internal/ they share, so Scoop's `bin: sensei.exe` still holds.
+          # the _internal-<version>/ they share, so Scoop's `bin: sensei.exe` still holds.
           (cd dist-dir/sensei && 7z a -tzip "../../out/sensei-${{ matrix.label }}.zip" .)
 
       # A real installer, because "download an .exe and put it somewhere" is not

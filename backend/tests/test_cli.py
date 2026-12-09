@@ -210,3 +210,19 @@ class TestDoctor:
 
 async def _false() -> bool:
     return False
+
+
+def test_output_survives_characters_the_code_page_lacks(monkeypatch) -> None:
+    """Piped on Windows, stdout is cp1252 and `→` raised halfway through
+    `setup-tools --status`. Pipes get UTF-8, and nothing raises."""
+    import io
+
+    from sensei import cli
+
+    raw = io.BytesIO()
+    piped = io.TextIOWrapper(raw, encoding="cp1252", newline="")
+    monkeypatch.setattr(cli.sys, "stdout", piped)
+    cli._utf8_output()
+    piped.write("Claude Code → hook")
+    piped.flush()
+    assert raw.getvalue().decode("utf-8") == "Claude Code → hook"
