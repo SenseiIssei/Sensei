@@ -12,21 +12,25 @@ name: Release
 # Installers are NOT code-signed (no Apple Developer account / Windows cert
 # yet), so macOS shows a Gatekeeper prompt and Windows shows SmartScreen. The
 # release notes say so explicitly — see `release-notes` below.
+#
+# Started by hand it is a dry run: the same wheels, sdists, installers and .vsix
+# end up as artifacts of the run, the container images are built and thrown away,
+# and nothing leaves the repository. Only the push of a v* tag publishes, so
+# every job and step that changes something public, or signs into a public log,
+# carries that condition.
 
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
-    inputs:
-      tag:
-        description: "Tag to build (for a dry run)"
-        required: false
 
 permissions:
   contents: read
 
 env:
   FORCE_COLOR: "1"
+  # For steps. A job's own `if:` cannot read `env`, so jobs repeat the condition.
+  PUBLISH: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
 
 jobs:
   # ── The Rust accelerator, as abi3 wheels (one per platform, all Pythons) ──
@@ -267,8 +271,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          version="${GITHUB_REF_NAME#v}"
-          version="${version:-0.0.0}"
+          # A dry run has a branch name here, which is not a version.
+          version="0.0.0"
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then version="${GITHUB_REF_NAME#v}"; fi
 
           # Inno Setup ships with the runner image but is not on PATH there.
           iscc="iscc"
@@ -341,8 +346,9 @@ jobs:
 
           # .deb / .rpm via fpm
           sudo gem install --no-document fpm
-          version="${GITHUB_REF_NAME#v}"
-          version="${version:-0.0.0}"
+          # A dry run has a branch name here, which is not a version.
+          version="0.0.0"
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then version="${GITHUB_REF_NAME#v}"; fi
           mkdir -p pkgroot/usr/bin
           cp dist-app/sensei pkgroot/usr/bin/sensei
           chmod +x pkgroot/usr/bin/sensei
@@ -369,6 +375,8 @@ jobs:
   # A single-architecture build may not own a tag, or the second one would
   # replace the first. So each is pushed by digest only, and `containers` below
   # joins the two under the real tags.
+  #
+  # A dry run builds the same images without logging in or pushing.
   container-images:
     name: image (${{ matrix.image }}, ${{ matrix.arch }})
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
@@ -389,6 +397,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: env.PUBLISH == 'true'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -412,12 +421,14 @@ jobs:
         with:
           context: ${{ matrix.context }}
           platforms: linux/${{ matrix.arch }}
-          outputs: type=image,name=${{ steps.repo.outputs.name }},push-by-digest=true,name-canonical=true,push=true
+          outputs: type=image,name=${{ steps.repo.outputs.name }},push-by-digest=true,name-canonical=true,push=${{ env.PUBLISH }}
           labels: ${{ steps.meta.outputs.labels }}
           provenance: mode=max
           sbom: true
           cache-from: type=gha,scope=${{ matrix.image }}-${{ matrix.arch }}
-          cache-to: type=gha,scope=${{ matrix.image }}-${{ matrix.arch }},mode=max
+          # Not from a dry run: a release would find the cache of `main` and
+          # could ship base packages from whenever that run was.
+          cache-to: ${{ env.PUBLISH == 'true' && format('type=gha,scope={0}-{1},mode=max', matrix.image, matrix.arch) || '' }}
       - name: Hand the digest to the next job
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
@@ -439,6 +450,7 @@ jobs:
   containers:
     name: containers -> GHCR (${{ matrix.image }})
     needs: [container-images]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
       packages: write
@@ -497,7 +509,8 @@ jobs:
             manifest.json > /dev/null \
             || { echo "::error::${tags[0]} lost its provenance and SBOM"; exit 1; }
 
-  # ── VS Code extension: always build the .vsix, publish only if tokens exist ──
+  # ── VS Code extension: always build the .vsix. Only a release publishes it, ──
+  # ── and only if the tokens exist ──
   extension:
     name: vsix
     runs-on: ubuntu-latest
@@ -526,10 +539,10 @@ jobs:
       - run: npm run compile
       - run: npx vsce package --no-dependencies --out sensei.vsix
       - name: Publish to the VS Code Marketplace
-        if: env.VSCE_PAT != ''
+        if: env.PUBLISH == 'true' && env.VSCE_PAT != ''
         run: npx vsce publish --no-dependencies --packagePath sensei.vsix
       - name: Publish to Open VSX
-        if: env.OVSX_PAT != ''
+        if: env.PUBLISH == 'true' && env.OVSX_PAT != ''
         run: npx ovsx publish sensei.vsix
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -540,6 +553,7 @@ jobs:
   release:
     name: GitHub Release
     needs: [wheels, sdists, installers, containers, extension]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -669,6 +683,7 @@ jobs:
   package-managers:
     name: ${{ matrix.manager }}
     needs: [release]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -734,7 +749,7 @@ jobs:
       id-token: write # Trusted Publishing — no API token is ever stored
     # Guarded by a repository variable so a fork or an unconfigured repo never
     # fails the release. Set PYPI_ENABLED=true in repo variables to turn on.
-    if: vars.PYPI_ENABLED == 'true'
+    if: vars.PYPI_ENABLED == 'true' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

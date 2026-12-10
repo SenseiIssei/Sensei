@@ -62,6 +62,9 @@
 - Markers no longer name an id to a model that has no tool to look it up with. That
   was the case for a Claude subscription routed through the gateway without
   Sensei's MCP server. With the server connected the ids stay.
+- **Starting the release workflow by hand only builds.** It was described as a dry
+  run but would have replaced the `latest` container images and run the release
+  job. Now only a pushed `v*` tag publishes or signs anything.
 
 ## [0.3.2] - 2026-12-09
 
