@@ -47,7 +47,7 @@ removes what is no longer in use.
 ```powershell
 $env:SENSEI_BUNDLE = "onedir"
 pyinstaller packaging\sensei.spec --noconfirm --distpath dist-dir
-iscc packaging\sensei.iss /DAppVersion=0.3.2 /DSourceDir=..\dist-dir\sensei
+iscc packaging\sensei.iss /DAppVersion=0.3.3 /DSourceDir=..\dist-dir\sensei
 ```
 
 ## 3. VS Code extension
