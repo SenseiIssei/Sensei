@@ -107,6 +107,20 @@ existing, so a release without them skips publishing and still attaches the
 
 ---
 
+## Trying a release build
+
+```bash
+gh workflow run release.yml --ref main
+```
+
+This builds everything a release consists of and publishes none of it. The
+wheels, sdists, installers and the `.vsix` are artifacts of that run, with 0.0.0
+in the file names that carry a version. The container images are built for both
+architectures and not pushed. Signing is left out too, because Sigstore writes
+every signature into a public log. Only a pushed `v*` tag publishes.
+
+---
+
 ## A note on signing
 
 None of these installers are code-signed. macOS shows a Gatekeeper prompt and
