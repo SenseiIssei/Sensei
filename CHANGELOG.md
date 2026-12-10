@@ -2,20 +2,25 @@
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-10
+
+A gateway that only serves hooks needs 28 MB instead of 46 MB and sleeps while
+nothing happens, and the hook shortens more of what an agent reads.
+
 ### Changed
-- **The gateway needs 26 MB instead of 46 MB while it only serves hooks**, which
+- **The gateway needs 28 MB instead of 46 MB while it only serves hooks**, which
   is how Claude Code, Copilot CLI and the plugins are connected by default, and
-  it is ready in 0.5 s instead of 1.0 s (`sensei up --no-browser`, Windows 11,
-  from source, private bytes). The dashboard, the API and the model gateway are
-  loaded by the first request for them, which takes about 0.6 s once. If model
-  traffic went through the gateway in the last seven days, or a browser is about
-  to open, they are loaded at startup as before. `uvicorn sensei.main:app`
-  (Docker, systemd) is unchanged.
+  it is ready in 0.24 s instead of 0.5 s (`sensei up --no-browser`, Windows 11,
+  folder build, private bytes). The tray needs 37 MB instead of 53 MB. The
+  dashboard, the API and the model gateway are loaded by the first request for
+  them, which takes about 0.3 s once. If model traffic went through the gateway in
+  the last seven days, or a browser is about to open, they are loaded at startup
+  as before. `uvicorn sensei.main:app` (Docker, systemd) is unchanged.
 - **The gateway sleeps while it has nothing to do.** `sensei up`, `sensei tray`
   and `sensei mcp --transport ...` woke up ten times a second to see whether they
   should stop and to write a Date header nobody had asked for. Now stopping is
-  what wakes them: about 4 million CPU cycles per second idle became 0 (Windows 11,
-  from source, 10 s). Ctrl+C, signals, Quit in the tray, graceful shutdown and
+  what wakes them: about 4.5 million CPU cycles per second idle became 0 (Windows 11,
+  folder build). Ctrl+C, signals, Quit in the tray, graceful shutdown and
   keep-alive work as before.
 - **Looking for newly installed tools costs 4 ms instead of 170 ms**, every 30 s
   while automatic connecting is on. It asked the file system 12,000 questions per
