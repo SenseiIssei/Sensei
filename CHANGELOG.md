@@ -5,7 +5,7 @@
 ### Changed
 - **The gateway needs 26 MB instead of 46 MB while it only serves hooks**, which
   is how Claude Code, Copilot CLI and the plugins are connected by default, and
-  it is ready in 0.5 s instead of 1.0 s (`sensei up --no-browser`, Windows 11,
+  it is ready in 0.35 s instead of 0.78 s (`sensei up --no-browser`, Windows 11,
   from source, private bytes). The dashboard, the API and the model gateway are
   loaded by the first request for them, which takes about 0.6 s once. If model
   traffic went through the gateway in the last seven days, or a browser is about
