@@ -32,6 +32,7 @@ from pydantic import BaseModel
 from sensei import hardware
 from sensei.config import settings
 from sensei.routers.settings import PROVIDER_CATALOG, _key_attr
+from sensei.security.redaction import one_line
 
 logger = logging.getLogger(__name__)
 
@@ -399,7 +400,7 @@ async def provider_models(provider: str) -> dict[str, Any]:
     try:
         status, ids = await _openai_style_models(base, key)
     except Exception as exc:
-        logger.debug("live model listing failed for %s: %s", provider, exc)
+        logger.debug("live model listing failed for %s: %s", one_line(provider), exc)
         return fallback
     if status == 401:
         return {**fallback, "detail": "That API key was rejected by the provider."}

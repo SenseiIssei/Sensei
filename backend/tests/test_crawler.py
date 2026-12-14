@@ -57,3 +57,18 @@ def test_crawl_endpoint_rejects_private():
     resp = client.post("/api/rag/crawl", json={"url": "http://localhost/x"})
     assert resp.status_code == 200
     assert "error" in resp.json()
+
+
+async def test_a_redirect_to_a_private_address_is_not_followed(monkeypatch):
+    import httpx
+
+    seen = []
+
+    def serve(request):
+        seen.append(request.url.host)
+        return httpx.Response(302, headers={"location": "http://127.0.0.1/admin"})
+
+    monkeypatch.setattr(cr, "_is_public_host", lambda host: host != "127.0.0.1")
+    async with httpx.AsyncClient(transport=httpx.MockTransport(serve)) as client:
+        assert await cr._fetch(client, "http://example.com/") is None
+    assert seen == ["example.com"]

@@ -2,6 +2,27 @@
 
 ## [Unreleased]
 
+### Security
+- **The crawler no longer follows a redirect to a private address.** It checked
+  the first address against local and private ranges, then let the HTTP client
+  follow redirects on its own, so a public page could send it on to `127.0.0.1`
+  or the cloud metadata address. Every hop is checked now, as `fetch_url` already did.
+- **A vault with a master password derives its key with PBKDF2** (600,000 rounds,
+  a random salt per file) instead of one SHA-256 of the password. A vault written
+  by an earlier version opens as before and is rewritten in the new format.
+- **Error messages of the gateway and the chat stream no longer carry the text of
+  the exception**, which could name the internal address a connection failed on.
+  The caller gets the kind of failure, the log keeps the rest.
+- Names and addresses from sign-up and sign-in are logged quoted, so a line break
+  in them cannot fake a log line.
+- The VS Code chat builds its model list from elements instead of HTML text.
+- The service worker only takes orders from its own pages.
+- The release job that updates the Homebrew tap and the Scoop bucket sees only
+  the one token it needs instead of every secret of the repository.
+- The Docker images are pinned by digest, take Debian's security updates when
+  they are built, and the backend image holds no pip: its bundled copies of
+  setuptools, urllib3 and msgpack were behind on fixes and nothing used them.
+
 ## [0.3.3] - 2026-12-10
 
 A gateway that only serves hooks needs 28 MB instead of 46 MB and sleeps while

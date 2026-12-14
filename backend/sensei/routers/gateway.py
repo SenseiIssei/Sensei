@@ -541,6 +541,15 @@ async def close_clients() -> None:
     _clients.clear()
 
 
+def _failed(what: str, exc: Exception) -> str:
+    """What the caller learns about a failed upstream call: the kind of failure, not its text.
+
+    The text of a transport error can name internal hosts and addresses. It goes to the log.
+    """
+    logger.warning("%s: %s", what, exc)
+    return f"{what} ({type(exc).__name__})"
+
+
 def _error(status: int, message: str, etype: str, headers: dict[str, str]) -> JSONResponse:
     return JSONResponse(
         status_code=status, headers=headers, content={"error": {"message": message, "type": etype}}
@@ -771,8 +780,7 @@ async def _forward(
             headers["X-Sensei-Fallback"] = model
 
     if resp is None:
-        logger.warning("Gateway upstream request failed: %s", exc)
-        return _error(502, f"Upstream request failed: {exc}", "upstream_error", headers)
+        return _error(502, _failed("Upstream request failed", exc), "upstream_error", headers)
 
     headers.update(_upstream_headers(resp))
     content_type = resp.headers.get("content-type", "")
@@ -785,7 +793,9 @@ async def _forward(
         try:
             body = await resp.aread()
         except httpx.HTTPError as err:
-            return _error(502, f"Upstream response broke off: {err}", "upstream_error", headers)
+            return _error(
+                502, _failed("Upstream response broke off", err), "upstream_error", headers
+            )
         finally:
             await resp.aclose()
         return Response(
@@ -829,7 +839,7 @@ async def _forward(
     try:
         raw = await resp.aread()
     except httpx.HTTPError as err:
-        return _error(502, f"Upstream response broke off: {err}", "upstream_error", headers)
+        return _error(502, _failed("Upstream response broke off", err), "upstream_error", headers)
     finally:
         await resp.aclose()
     if content_type.startswith("application/json"):
@@ -1514,8 +1524,8 @@ async def _passthrough(path: str, request: Request) -> Response:
     try:
         resp = await client.send(upstream_request, stream=True)
     except httpx.TransportError as exc:
-        logger.warning("Relay to %s failed: %s", base_url, exc)
-        return _error(502, f"Upstream request failed: {exc}", "upstream_error", {})
+        logger.warning("Relay to %s failed", base_url)
+        return _error(502, _failed("Upstream request failed", exc), "upstream_error", {})
     media_type = resp.headers.get("content-type")
     if resp.status_code >= 400:
         # Read here rather than streamed: whoever called may throw this answer
@@ -1523,7 +1533,7 @@ async def _passthrough(path: str, request: Request) -> Response:
         try:
             failed = await resp.aread()
         except httpx.HTTPError as err:
-            return _error(502, f"Upstream response broke off: {err}", "upstream_error", {})
+            return _error(502, _failed("Upstream response broke off", err), "upstream_error", {})
         finally:
             await resp.aclose()
         return Response(

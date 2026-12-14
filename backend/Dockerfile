@@ -7,11 +7,13 @@
 # and the image built successfully while being completely broken. Dependabot
 # only ever rewrites the `FROM` lines, so that bug was guaranteed to recur.
 #
-# With a venv the Python version appears exactly once, in the ARG below.
+# Both base images are pinned by digest, so a build means the same bytes every
+# time. Dependabot moves both lines together when Docker publishes a new one.
+# The finished image holds no pip: the server never installs anything, and the
+# pip of the base image brought old copies of setuptools, urllib3 and msgpack
+# that the scanner rightly complained about.
 
-ARG PYTHON_VERSION=3.13
-
-FROM python:${PYTHON_VERSION}-slim AS builder
+FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS builder
 
 WORKDIR /app
 
@@ -19,21 +21,23 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential curl && \
     rm -rf /var/lib/apt/lists/*
 
-RUN python -m venv /opt/venv
-ENV PATH="/opt/venv/bin:$PATH"
+RUN python -m venv --without-pip /opt/venv
 
 COPY pyproject.toml ./
 COPY sensei/ ./sensei/
-RUN pip install --no-cache-dir .
+RUN pip --python /opt/venv/bin/python install --no-cache-dir .
 
 # ── Production image ──────────────────────────────────────────
-FROM python:${PYTHON_VERSION}-slim
+FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
 
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# upgrade: the security fixes Debian shipped after the base image was built.
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
     curl && \
-    rm -rf /var/lib/apt/lists/*
+    rm -rf /var/lib/apt/lists/* && \
+    python -m pip uninstall -y pip setuptools wheel && \
+    rm -rf "$(python -c 'import ensurepip, os; print(os.path.dirname(ensurepip.__file__))')"
 
 # One self-contained tree, no version-numbered paths to keep in sync.
 COPY --from=builder /opt/venv /opt/venv
