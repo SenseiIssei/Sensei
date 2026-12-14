@@ -693,14 +693,13 @@ jobs:
             repo: homebrew-tap
             dir: Formula
             file: sensei.rb
-            token_name: TAP_TOKEN
           - manager: scoop
             repo: scoop-bucket
             dir: bucket
             file: sensei.json
-            token_name: BUCKET_TOKEN
     env:
-      TOKEN: ${{ secrets[matrix.token_name] }}
+      # Named one by one: secrets[matrix.x] hands the job every secret of the repository.
+      TOKEN: ${{ matrix.manager == 'homebrew' && secrets.TAP_TOKEN || secrets.BUCKET_TOKEN }}
     steps:
       - name: Fetch the rendered manifests from the release
         if: env.TOKEN != ''

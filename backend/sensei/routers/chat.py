@@ -159,7 +159,7 @@ async def chat_stream_sse(request: ChatRequest) -> StreamingResponse:
                 yield _sse("token", {"t": token})
         except Exception as e:
             logger.error("SSE streaming error: %s", e)
-            yield _sse("error", {"message": str(e)})
+            yield _sse("error", {"message": f"The model failed to answer ({type(e).__name__}). The server log has the details."})
         if full:
             _memory.add_message(conv_id, "assistant", full)
         yield _sse("done", {"tokens_saved": total_saved})

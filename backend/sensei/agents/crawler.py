@@ -44,14 +44,23 @@ async def _robots_disallow(client: httpx.AsyncClient, base: str) -> list[str]:
 
 
 async def _fetch(client: httpx.AsyncClient, url: str) -> tuple[str, str] | None:
-    parsed = urlparse(url)
-    if parsed.scheme not in ("http", "https") or not parsed.hostname:
-        return None
-    if not _is_public_host(parsed.hostname):
-        return None
-    try:
-        resp = await client.get(url, headers=_UA, follow_redirects=True, timeout=15.0)
-    except httpx.HTTPError:
+    # Redirects are followed by hand and every hop is checked again. With
+    # follow_redirects=True a public page could send the crawler on to
+    # 127.0.0.1 or the cloud metadata address, and the check above would never see it.
+    for _ in range(5):
+        parsed = urlparse(url)
+        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+            return None
+        if not _is_public_host(parsed.hostname):
+            return None
+        try:
+            resp = await client.get(url, headers=_UA, follow_redirects=False, timeout=15.0)
+        except httpx.HTTPError:
+            return None
+        if not (resp.is_redirect and resp.headers.get("location")):
+            break
+        url = urljoin(str(resp.url), resp.headers["location"])
+    else:
         return None
     if "html" not in resp.headers.get("content-type", ""):
         return None

@@ -123,9 +123,14 @@
   window.addEventListener("message", (e) => {
     const m = e.data;
     if (m.type === "init") {
-      modelSel.innerHTML = (m.models || [])
-        .map((x) => "<option" + (x === m.model ? " selected" : "") + ">" + x + "</option>")
-        .join("");
+      modelSel.replaceChildren(
+        ...(m.models || []).map((x) => {
+          const o = document.createElement("option");
+          o.textContent = x;
+          o.selected = x === m.model;
+          return o;
+        }),
+      );
       warn.style.display = m.keySet ? "none" : "block";
     } else if (m.type === "streamStart") {
       streamBuf = "";

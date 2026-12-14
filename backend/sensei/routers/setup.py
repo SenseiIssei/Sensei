@@ -169,7 +169,8 @@ async def ollama_pull(req: PullRequest) -> StreamingResponse:
             # Reported into the stream rather than raised: the response has
             # already started, so an exception here would truncate it and the
             # browser would see a download that simply stopped.
-            yield _sse({"error": f"{type(exc).__name__}: {exc}"})
+            logger.warning("model download failed: %s", exc)
+            yield _sse({"error": f"The download failed ({type(exc).__name__}). The server log has the details."})
 
     return StreamingResponse(progress(), media_type="text/event-stream")
 
@@ -399,7 +400,7 @@ async def provider_models(provider: str) -> dict[str, Any]:
     try:
         status, ids = await _openai_style_models(base, key)
     except Exception as exc:
-        logger.debug("live model listing failed for %s: %s", provider, exc)
+        logger.debug("live model listing failed for %r: %s", provider, exc)
         return fallback
     if status == 401:
         return {**fallback, "detail": "That API key was rejected by the provider."}

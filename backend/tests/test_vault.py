@@ -33,3 +33,26 @@ def test_apply_to_settings(tmp_path):
         assert settings.groq_api_key == "sk-groq"
     finally:
         settings.groq_api_key = orig
+
+
+def test_a_password_vault_uses_a_slow_key_with_its_own_salt(tmp_path):
+    a, b = tmp_path / "a.json", tmp_path / "b.json"
+    KeyVault(a, password="hunter2").set_key("openai", "sk-x")
+    KeyVault(b, password="hunter2").set_key("openai", "sk-x")
+    assert a.read_bytes().startswith(b"SENSEI_VAULT2:")
+    assert a.read_bytes()[14:30] != b.read_bytes()[14:30]  # a salt per file
+
+
+def test_an_old_password_vault_still_opens_and_is_upgraded(tmp_path):
+    import hashlib
+    import json
+
+    from sensei.security.crypto import LocalCrypto
+
+    path = tmp_path / "vault.json"
+    old_key = hashlib.sha256(b"sensei-vault:hunter2").digest()
+    path.write_bytes(b"SENSEI_VAULT:" + LocalCrypto(key=old_key).encrypt(json.dumps({"openai": "sk-old"})))
+    assert KeyVault(path, password="hunter2").get_key("openai") == "sk-old"
+    assert path.read_bytes().startswith(b"SENSEI_VAULT2:")
+    assert KeyVault(path, password="hunter2").get_key("openai") == "sk-old"
+    assert KeyVault(path, password="nope").get_key("openai") == ""
