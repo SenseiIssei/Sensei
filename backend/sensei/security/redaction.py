@@ -84,3 +84,8 @@ def redact_payload(obj: Any, redactor: Redactor | None = None) -> tuple[Any, dic
         return o
 
     return walk(obj), counts
+
+
+def one_line(text: str) -> str:
+    """User input for a log line: a line break in it would start a forged log entry."""
+    return text.replace("\r", " ").replace("\n", " ")

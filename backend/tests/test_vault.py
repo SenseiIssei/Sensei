@@ -51,7 +51,9 @@ def test_an_old_password_vault_still_opens_and_is_upgraded(tmp_path):
 
     path = tmp_path / "vault.json"
     old_key = hashlib.sha256(b"sensei-vault:hunter2").digest()
-    path.write_bytes(b"SENSEI_VAULT:" + LocalCrypto(key=old_key).encrypt(json.dumps({"openai": "sk-old"})))
+    path.write_bytes(
+        b"SENSEI_VAULT:" + LocalCrypto(key=old_key).encrypt(json.dumps({"openai": "sk-old"}))
+    )
     assert KeyVault(path, password="hunter2").get_key("openai") == "sk-old"
     assert path.read_bytes().startswith(b"SENSEI_VAULT2:")
     assert KeyVault(path, password="hunter2").get_key("openai") == "sk-old"

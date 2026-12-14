@@ -18,6 +18,7 @@ from pydantic import BaseModel, EmailStr, Field
 
 from sensei.config import settings
 from sensei.security.local_secret import local_secret
+from sensei.security.redaction import one_line
 
 logger = logging.getLogger(__name__)
 
@@ -158,7 +159,7 @@ def register_user(email: str, password: str, name: str) -> tuple[TokenResponse |
     }
     _save_users(users)
 
-    logger.info("New user registered: %r (%r) [%s]", name, email_lower, role)
+    logger.info("New user registered: %s (%s) [%s]", one_line(name), one_line(email_lower), role)
     token = _create_token(user_id, email_lower, role)
     user_out = UserOut(
         id=user_id, email=email_lower, name=name, created_at=users[email_lower]["created_at"]
@@ -180,7 +181,7 @@ def login_user(email: str, password: str) -> tuple[TokenResponse | None, str | N
     user_out = UserOut(
         id=user["id"], email=email_lower, name=user["name"], created_at=user["created_at"]
     )
-    logger.info("User logged in: %r", email_lower)
+    logger.info("User logged in: %s", one_line(email_lower))
     return TokenResponse(access_token=token, user=user_out), None
 
 
@@ -206,7 +207,7 @@ def provision_sso_user(email: str, name: str = "") -> TokenResponse:
         }
         users[email_lower] = user
         _save_users(users)
-        logger.info("Provisioned SSO user: %r [%s]", email_lower, role)
+        logger.info("Provisioned SSO user: %s [%s]", one_line(email_lower), role)
     elif user.get("role") != role:  # keep role in sync with the admin list
         user["role"] = role
         _save_users(users)

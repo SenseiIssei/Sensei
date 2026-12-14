@@ -32,6 +32,7 @@ from pydantic import BaseModel
 from sensei import hardware
 from sensei.config import settings
 from sensei.routers.settings import PROVIDER_CATALOG, _key_attr
+from sensei.security.redaction import one_line
 
 logger = logging.getLogger(__name__)
 
@@ -170,7 +171,11 @@ async def ollama_pull(req: PullRequest) -> StreamingResponse:
             # already started, so an exception here would truncate it and the
             # browser would see a download that simply stopped.
             logger.warning("model download failed: %s", exc)
-            yield _sse({"error": f"The download failed ({type(exc).__name__}). The server log has the details."})
+            yield _sse(
+                {
+                    "error": f"The download failed ({type(exc).__name__}). The server log has the details."
+                }
+            )
 
     return StreamingResponse(progress(), media_type="text/event-stream")
 
@@ -400,7 +405,7 @@ async def provider_models(provider: str) -> dict[str, Any]:
     try:
         status, ids = await _openai_style_models(base, key)
     except Exception as exc:
-        logger.debug("live model listing failed for %r: %s", provider, exc)
+        logger.debug("live model listing failed for %s: %s", one_line(provider), exc)
         return fallback
     if status == 401:
         return {**fallback, "detail": "That API key was rejected by the provider."}

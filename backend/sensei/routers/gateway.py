@@ -793,7 +793,9 @@ async def _forward(
         try:
             body = await resp.aread()
         except httpx.HTTPError as err:
-            return _error(502, _failed("Upstream response broke off", err), "upstream_error", headers)
+            return _error(
+                502, _failed("Upstream response broke off", err), "upstream_error", headers
+            )
         finally:
             await resp.aclose()
         return Response(

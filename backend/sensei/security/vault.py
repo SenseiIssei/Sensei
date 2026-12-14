@@ -48,14 +48,19 @@ class KeyVault:
         try:
             blob = self.path.read_bytes()
             if blob.startswith(_MAGIC_V2):
-                salt, sealed = blob[len(_MAGIC_V2) : len(_MAGIC_V2) + 16], blob[len(_MAGIC_V2) + 16 :]
+                salt, sealed = (
+                    blob[len(_MAGIC_V2) : len(_MAGIC_V2) + 16],
+                    blob[len(_MAGIC_V2) + 16 :],
+                )
                 self._crypto = self._with_password(salt)
                 self._data = json.loads(self._crypto.decrypt(sealed))
             elif blob.startswith(_MAGIC):
                 if self._password:
                     # Up to 0.3.3 the key was one SHA-256 of the password. Read
                     # that once, then write it again the slow way.
-                    legacy = hashlib.sha256(b"sensei-vault:" + self._password.encode("utf-8")).digest()
+                    legacy = hashlib.sha256(
+                        b"sensei-vault:" + self._password.encode("utf-8")
+                    ).digest()
                     self._data = json.loads(LocalCrypto(key=legacy).decrypt(blob[len(_MAGIC) :]))
                     self._crypto = self._with_password(os.urandom(16))
                     self._save()
