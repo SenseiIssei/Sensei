@@ -10,9 +10,9 @@
 - **A vault with a master password derives its key with PBKDF2** (600,000 rounds,
   a random salt per file) instead of one SHA-256 of the password. A vault written
   by an earlier version opens as before and is rewritten in the new format.
-- **Error messages no longer carry the text of the exception.** The gateway, the
-  chat stream and the model download said things like the internal address a
-  connection failed on. The caller gets the kind of failure, the log keeps the rest.
+- **Error messages of the gateway and the chat stream no longer carry the text of
+  the exception**, which could name the internal address a connection failed on.
+  The caller gets the kind of failure, the log keeps the rest.
 - Names and addresses from sign-up and sign-in are logged quoted, so a line break
   in them cannot fake a log line.
 - The VS Code chat builds its model list from elements instead of HTML text.

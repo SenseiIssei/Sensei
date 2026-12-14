@@ -170,12 +170,7 @@ async def ollama_pull(req: PullRequest) -> StreamingResponse:
             # Reported into the stream rather than raised: the response has
             # already started, so an exception here would truncate it and the
             # browser would see a download that simply stopped.
-            logger.warning("model download failed: %s", exc)
-            yield _sse(
-                {
-                    "error": f"The download failed ({type(exc).__name__}). The server log has the details."
-                }
-            )
+            yield _sse({"error": f"{type(exc).__name__}: {exc}"})
 
     return StreamingResponse(progress(), media_type="text/event-stream")
 
