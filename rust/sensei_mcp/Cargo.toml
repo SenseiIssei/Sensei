@@ -1,0 +1,22 @@
+[package]
+name = "sensei-mcp"
+# Not the version it reports: build.rs reads that from backend/sensei/__init__.py.
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Waits next to the editor in place of `sensei mcp` and starts it when a tool is called."
+license = "MIT"
+publish = false
+
+[dependencies]
+serde_json = { version = "1.0.151", features = ["raw_value"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[lints.clippy]
+all = "deny"

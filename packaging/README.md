@@ -50,6 +50,27 @@ pyinstaller packaging\sensei.spec --noconfirm --distpath dist-dir
 iscc packaging\sensei.iss /DAppVersion=0.3.3 /DSourceDir=..\dist-dir\sensei
 ```
 
+### `sensei-mcp`
+
+An editor keeps one MCP server open per session, and most never get a call.
+[`sensei-mcp`](../rust/sensei_mcp) is a small native program that waits in place
+of `sensei mcp`: it answers the handshake and the tool list itself, starts
+`sensei mcp` for the first tool call and lets it go after five minutes without
+one. `sensei connect` writes it into the editors' configuration when it lies next
+to `sensei`; entries that name `sensei mcp` keep working.
+
+```powershell
+cd rust\sensei_mcp
+cargo build --release
+copy target\release\sensei-mcp.exe ..\..\dist-dir\sensei\
+```
+
+It ships in the Windows installer and `.zip`, the `.tar.gz`, `.dmg`, `.deb` and
+`.rpm`. The single `.exe`, the AppImage and pip installations have no place next
+to the program for it and use `sensei mcp` as before. So does a configuration in
+which the tools are not always the same: servers behind the MCP proxy,
+`SENSEI_MCP_FILE_ROOTS`, `SENSEI_MCP_SDK`.
+
 ## 3. VS Code extension
 
 ```bash

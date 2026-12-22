@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+### Changed
+- **An open editor session costs 0.8 MB instead of 15 MB while it waits.** Editors
+  keep one MCP server per session, and most sessions never call a tool. The new
+  `sensei-mcp`, a native program of 0.4 MB, waits in place of `sensei mcp`: it
+  answers the handshake and the tool list itself, starts `sensei mcp` for the
+  first tool call and lets it go after five minutes without one. It is ready in
+  27 ms instead of 116 ms and uses no CPU while it waits; the first call, and the
+  first one after a pause, takes about 0.12 s longer. The invisible console window
+  each session had on Windows (1.4 MB) is gone too. Windows 11, folder build,
+  private bytes, both programs measured in turn on a busy PC.
+  - It comes with the Windows installer and `.zip`, the `.tar.gz`, `.dmg`, `.deb`
+    and `.rpm`, and `sensei connect` enters it where it lies next to `sensei`.
+    Entries that say `sensei mcp` keep working. The single `.exe`, the AppImage and
+    pip installations stay with Python.
+  - With servers behind the MCP proxy, `SENSEI_MCP_FILE_ROOTS` or
+    `SENSEI_MCP_SDK=1` it steps aside and `sensei mcp` runs as before.
+  - The byte totals in `sensei_stats` count since Python last started, so they
+    begin again after a pause. Originals and savings are on disk and stay.
+
 ### Security
 - **The crawler no longer follows a redirect to a private address.** It checked
   the first address against local and private ranges, then let the HTTP client

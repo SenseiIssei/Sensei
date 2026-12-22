@@ -74,7 +74,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\sensei.exe
 SetupIconFile=sensei.ico
-; Every open Claude Code, Cursor or Codex session has its own `sensei mcp`
+; Every open Claude Code, Cursor or Codex session has its own `sensei-mcp`
 ; running from this folder, and Claude Code does not start a lost one again by
 ; itself. `CloseApplications=force` ended all of them on every update.
 ; Nothing needs closing: see "Updating while Sensei is in use" in [Code].
@@ -107,6 +107,9 @@ Source: "{#SourceDir}\sensei.exe"; DestDir: "{app}\{#Library}"; DestName: "sense
   Check: LibraryIsFree; Flags: ignoreversion
 Source: "{#SourceDir}\sensei.exe"; DestDir: "{app}"; BeforeInstall: MoveAside('sensei.exe'); Flags: ignoreversion
 Source: "{#SourceDir}\senseiw.exe"; DestDir: "{app}"; BeforeInstall: MoveAside('senseiw.exe'); Flags: ignoreversion
+; What editors start and keep open for as long as a session is: it waits for a
+; tool call in about 1 MB and only then starts sensei.exe.
+Source: "{#SourceDir}\sensei-mcp.exe"; DestDir: "{app}"; BeforeInstall: MoveAside('sensei-mcp.exe'); Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 

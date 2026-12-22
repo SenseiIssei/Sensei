@@ -13,6 +13,7 @@ how a working install gets thrown away.
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 
 import httpx
 import pytest
@@ -241,6 +242,20 @@ class TestWiredTools:
 
         checks = doctor._wired_tool_checks("http://127.0.0.1:7000")
         assert checks[0].status == doctor.OK
+
+    def test_an_entry_from_before_the_native_program_is_fine(self, tmp_path, monkeypatch):
+        """`sensei mcp` keeps working next to `sensei-mcp`; doctor must not call
+        it another installation."""
+        config = tmp_path / "mcp.json"
+        config.write_text('{"mcpServers": {"sensei": {"command": "/opt/s/sensei"}}}')
+        monkeypatch.setattr(
+            "sensei.integrations._read_manifest",
+            lambda: {"entries": [{"tool_id": "cursor", "path": str(config)}]},
+        )
+        ep = replace(doctor_endpoints("/opt/s/sensei-mcp"), cli_command="/opt/s/sensei")
+        monkeypatch.setattr("sensei.integrations.endpoints", lambda: ep)
+
+        assert doctor._wired_tool_checks("http://127.0.0.1:7000")[0].status == doctor.OK
 
     def test_a_windows_path_survives_json_escaping(self, tmp_path, monkeypatch) -> None:
         r"""The second half of the same bug, and the reason it took two goes.

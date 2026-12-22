@@ -45,6 +45,9 @@ jobs:
         run: |
           pip install -e ./backend
           python scripts/gen_config_docs.py --check
+      - name: The native MCP program knows what the Python one says
+        # Its handshake and tool list are generated from sensei.mcp_stdio.
+        run: python scripts/gen_mcp_native.py --check
 
   backend:
     name: backend (${{ matrix.os }}, py${{ matrix.python }})
@@ -165,6 +168,49 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo build --release
+
+  # The small program editors start instead of `sensei mcp`. Tested against the
+  # Python server it stands in for: same answers, and nothing left running.
+  mcp-native:
+    name: native mcp (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        working-directory: rust/sensei_mcp
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: rust/sensei_mcp
+      - run: cargo fmt --check
+      - run: cargo clippy --release --all-targets -- -D warnings
+      - run: cargo build --release --locked
+      - run: pip install -e "../../backend[dev,mcp]"
+      - name: Compare it with the Python server
+        working-directory: backend
+        shell: bash
+        env:
+          # Named here, so a missing program fails instead of skipping.
+          SENSEI_MCP_NATIVE: ${{ github.workspace }}/rust/sensei_mcp/target/release/sensei-mcp${{ runner.os == 'Windows' && '.exe' || '' }}
+        run: pytest -q tests/test_mcp_native.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sensei-mcp-${{ matrix.os }}
+          path: rust/sensei_mcp/target/release/sensei-mcp${{ runner.os == 'Windows' && '.exe' || '' }}
+          retention-days: 7
 
   # The accelerator must produce byte-identical output to the pure-Python path.
   # Building the wheel and re-running the full suite against it is the only
@@ -305,6 +351,7 @@ jobs:
           mkdir -p dist-dir/sensei/_internal-0.0.0
           printf 'MZ' > dist-dir/sensei/sensei.exe
           printf 'MZ' > dist-dir/sensei/senseiw.exe
+          printf 'MZ' > dist-dir/sensei/sensei-mcp.exe
           printf 'x' > dist-dir/sensei/_internal-0.0.0/base_library.zip
           "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" //Qp //DAppVersion=0.0.0 packaging/sensei.iss
 
@@ -313,7 +360,7 @@ jobs:
   ci-ok:
     name: CI OK
     if: always()
-    needs: [lint-backend, backend, frontend, extension, rust, rust-parity, e2e, docker, installers]
+    needs: [lint-backend, backend, frontend, extension, rust, mcp-native, rust-parity, e2e, docker, installers]
     runs-on: ubuntu-latest
     steps:
       - name: Fail if any dependency failed

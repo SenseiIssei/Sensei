@@ -75,6 +75,8 @@ jobs:
       - run: cargo install cargo-audit --locked
       - working-directory: rust/sensei_core
         run: cargo audit
+      - working-directory: rust/sensei_mcp
+        run: cargo audit
 
   codeql:
     name: CodeQL (${{ matrix.language }})
