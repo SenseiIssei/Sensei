@@ -13,6 +13,7 @@ import os
 import subprocess
 import sys
 import textwrap
+from pathlib import Path
 
 import pytest
 
@@ -62,6 +63,8 @@ def _wire(tmp_path, *, sdk: bool, file_roots: str = "") -> list[dict]:
         "USERPROFILE": str(tmp_path),
         "HOME": str(tmp_path),
         "PYTHONUTF8": "1",
+        # The code under test, not whatever `pip install -e` points at.
+        "PYTHONPATH": str(Path(__file__).resolve().parents[1]),
         "SENSEI_MCP_FILE_ROOTS": file_roots,
         "SENSEI_MCP_SDK": "1" if sdk else "",
     }
