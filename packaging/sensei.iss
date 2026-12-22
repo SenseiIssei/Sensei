@@ -22,7 +22,7 @@
 ;
 ;   set SENSEI_BUNDLE=onedir
 ;   pyinstaller packaging\sensei.spec --noconfirm --distpath dist-dir
-;   iscc packaging\sensei.iss /DAppVersion=0.3.4 /DSourceDir=..\dist-dir\sensei
+;   iscc packaging\sensei.iss /DAppVersion=0.3.5 /DSourceDir=..\dist-dir\sensei
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"

@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+## [0.3.5] - 2026-12-22
+
+On Windows, a gateway that a session brought back now outlives that session.
+
+### Fixed
+- **A gateway started by a session of the Claude app no longer belongs to that
+  app.** The app keeps its sessions in a job object nobody may leave, so the
+  gateway 0.3.4 started from there stayed in it and could end with the session,
+  leaving every other open session uncompressed until the next one started. When
+  the caller is in a job, Windows itself (WMI) now starts the gateway, which puts
+  it in none. It answers after about a second, and where WMI is not available it
+  starts as before and says so in `gateway.log`.
+- **Many sessions opening at once start one gateway, not sometimes two.** A
+  session that looked just before the first gateway answered could start a second,
+  which found the port taken, wrote an error to `gateway.log` and ended.
+
 ## [0.3.4] - 2026-12-22
 
 A waiting editor session needs 0.8 MB instead of 15 MB, a gateway that is gone
