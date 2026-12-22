@@ -53,6 +53,19 @@ maturin build --release --out dist && pip install dist/*.whl
 (cd ../../backend && pytest -q)
 ```
 
+### The program editors start (`sensei-mcp`)
+```bash
+cd rust/sensei_mcp     # from inside it: .cargo/config.toml has to apply
+cargo fmt --check
+cargo clippy --release --all-targets -- -D warnings
+cargo build --release
+(cd ../../backend && pytest -q tests/test_mcp_native.py)
+
+# Its handshake and tool list come from backend/sensei/mcp_stdio.py. After
+# changing a tool's description or schema:
+python scripts/gen_mcp_native.py
+```
+
 ### VS Code extension
 ```bash
 cd extensions/vscode

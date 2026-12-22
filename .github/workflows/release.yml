@@ -224,6 +224,31 @@ jobs:
           SENSEI_BUNDLE: onedir
         run: pyinstaller packaging/sensei.spec --noconfirm --distpath dist-dir --workpath build-dir
 
+      # What editors start and keep open for each session, next to the program it
+      # starts when a tool is called. Not in the bare .exe and the AppImage: one
+      # file each, with nothing next to it.
+      - name: Build the native MCP program
+        shell: bash
+        working-directory: rust/sensei_mcp
+        env:
+          MACOSX_DEPLOYMENT_TARGET: ${{ runner.os == 'macOS' && '11.0' || '' }}
+        run: |
+          set -euo pipefail
+          [ -n "$MACOSX_DEPLOYMENT_TARGET" ] || unset MACOSX_DEPLOYMENT_TARGET
+          cargo build --release --locked
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            cp target/release/sensei-mcp.exe ../../dist-dir/sensei/
+          else
+            cp target/release/sensei-mcp ../../dist-app/
+          fi
+      - name: It must answer like the program it stands in for
+        shell: bash
+        run: |
+          set -euo pipefail
+          native="dist-app/sensei-mcp"
+          if [ "$RUNNER_OS" = "Windows" ]; then native="dist-dir/sensei/sensei-mcp.exe"; fi
+          python scripts/check_mcp_native.py "$native"
+
       # Asking the binary itself, because that is the thing users run. The
       # accelerator was published as a wheel for a year of releases while every
       # installed copy quietly ran without it — the wheel existing proves
@@ -303,11 +328,11 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           mkdir -p out staging
-          cp dist-app/sensei staging/sensei
-          chmod +x staging/sensei
+          cp dist-app/sensei dist-app/sensei-mcp staging/
+          chmod +x staging/sensei staging/sensei-mcp
           hdiutil create -volname Sensei -srcfolder staging -ov -format ULFO \
             "out/sensei-${{ matrix.label }}.dmg"
-          tar -czf "out/sensei-${{ matrix.label }}.tar.gz" -C staging sensei
+          tar -czf "out/sensei-${{ matrix.label }}.tar.gz" -C staging sensei sensei-mcp
 
       # ── Linux: AppImage plus .deb and .rpm ──
       - name: Stage Linux artifacts
@@ -340,9 +365,9 @@ jobs:
           # Plain tarball as well: Homebrew on Linux, and anyone who wants the
           # binary without AppImage's FUSE requirement.
           mkdir -p staging
-          cp dist-app/sensei staging/sensei
-          chmod +x staging/sensei
-          tar -czf "out/sensei-${{ matrix.label }}.tar.gz" -C staging sensei
+          cp dist-app/sensei dist-app/sensei-mcp staging/
+          chmod +x staging/sensei staging/sensei-mcp
+          tar -czf "out/sensei-${{ matrix.label }}.tar.gz" -C staging sensei sensei-mcp
 
           # .deb / .rpm via fpm
           sudo gem install --no-document fpm
@@ -350,8 +375,8 @@ jobs:
           version="0.0.0"
           if [ "$GITHUB_REF_TYPE" = "tag" ]; then version="${GITHUB_REF_NAME#v}"; fi
           mkdir -p pkgroot/usr/bin
-          cp dist-app/sensei pkgroot/usr/bin/sensei
-          chmod +x pkgroot/usr/bin/sensei
+          cp dist-app/sensei dist-app/sensei-mcp pkgroot/usr/bin/
+          chmod +x pkgroot/usr/bin/sensei pkgroot/usr/bin/sensei-mcp
           for fmt in deb rpm; do
             fpm -s dir -t "$fmt" -n sensei -v "$version" \
               --license MIT \

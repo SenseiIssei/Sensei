@@ -100,7 +100,7 @@ class Sensei < Formula
   end
 
   def install
-    bin.install "sensei"
+    bin.install "sensei", "sensei-mcp"
   end
 
   def caveats

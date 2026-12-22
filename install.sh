@@ -91,9 +91,15 @@ actual="$(sha256 "$tmp/$asset")"
 [ "$expected" = "$actual" ] || fail "checksum mismatch for $asset (expected $expected, got $actual)"
 ok "Checksum verified"
 
-tar -xzf "$tmp/$asset" -C "$tmp" sensei
+tar -xzf "$tmp/$asset" -C "$tmp"
+[ -f "$tmp/sensei" ] || fail "$asset does not contain sensei"
 mkdir -p "$DIR"
 install -m 0755 "$tmp/sensei" "$DIR/sensei"
+# What editors start and keep open: waits for a tool call in about 1 MB. Not in
+# releases up to 0.3.3.
+if [ -f "$tmp/sensei-mcp" ]; then
+    install -m 0755 "$tmp/sensei-mcp" "$DIR/sensei-mcp"
+fi
 ok "Installed $("$DIR/sensei" --version) to $DIR/sensei"
 
 case ":$PATH:" in

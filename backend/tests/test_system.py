@@ -147,6 +147,29 @@ class TestUpdate:
         assert "Updated to Sensei 9.9.9" in system.apply_update(release)
         assert current.read_bytes() == b"new"
 
+    def test_the_waiting_mcp_program_is_updated_along(self, tmp_path, monkeypatch):
+        """`sensei-mcp` starts the `sensei` next to it; editors keep it open."""
+        current = tmp_path / "sensei"
+        current.write_bytes(b"old")
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+            for part, data in (("sensei", b"new"), ("sensei-mcp", b"mcp"), ("other", b"no")):
+                info = tarfile.TarInfo(part)
+                info.size = len(data)
+                tar.addfile(info, io.BytesIO(data))
+        release, by_url = _release({"x.tar.gz": buf.getvalue()})
+        monkeypatch.setattr(system, "_get", lambda url: by_url[url])
+        monkeypatch.setattr(system, "install_kind", lambda: "binary")
+        monkeypatch.setattr(system, "_asset_name", lambda version: "x.tar.gz")
+        monkeypatch.setattr(sys, "executable", str(current))
+        monkeypatch.delenv("APPIMAGE", raising=False)
+
+        system.apply_update(release)
+        assert {p.name: p.read_bytes() for p in tmp_path.iterdir()} == {
+            "sensei": b"new",
+            "sensei-mcp": b"mcp",
+        }
+
     def test_checksum_mismatch_installs_nothing(self, tmp_path, monkeypatch):
         current = tmp_path / "sensei"
         current.write_bytes(b"old")

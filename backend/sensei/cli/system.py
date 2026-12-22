@@ -430,21 +430,26 @@ def apply_update(release: dict | None = None) -> str:
             f"Sensei {version} downloaded and verified: {downloaded}. Once Sensei has "
             f"quit, delete the _internal folders in {current.parent} and unzip it there."
         )
+    # What to put where. `sensei-mcp` last: it starts the `sensei` next to it.
+    fresh = {current: downloaded}
     if name.endswith(".tar.gz"):
         with tarfile.open(downloaded) as archive:
-            member = archive.getmember("sensei")
-            if not member.isfile():
+            wanted = {"sensei": current, "sensei-mcp": current.with_name("sensei-mcp")}
+            members = {m.name: m for m in archive.getmembers() if m.name in wanted}
+            if "sensei" not in members or not all(m.isfile() for m in members.values()):
                 raise RuntimeError("unexpected archive layout")
-            archive.extract(member, workdir, filter="data")
-        fresh = workdir / "sensei"
-    else:
-        fresh = downloaded
-    fresh.chmod(0o755)
+            fresh = {}
+            for part, target in wanted.items():
+                if part in members:
+                    archive.extract(members[part], workdir, filter="data")
+                    fresh[target] = workdir / part
     # Replacing a running executable is fine on macOS and Linux: the running
     # process keeps its open inode, and the next start picks up the new file.
-    staged = current.with_name(current.name + ".new")
-    shutil.copy2(fresh, staged)
-    os.replace(staged, current)
+    for target, new in fresh.items():
+        new.chmod(0o755)
+        staged = target.with_name(target.name + ".new")
+        shutil.copy2(new, staged)
+        os.replace(staged, target)
     return f"Updated to Sensei {version}. Restart it to use the new version."
 
 

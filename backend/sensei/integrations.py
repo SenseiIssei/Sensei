@@ -113,6 +113,9 @@ class Endpoints:
     # addresses outright. A Sensei bound to a LAN address only cannot serve
     # hooks; docs/integrations/claude-code.md says to bind 0.0.0.0 or loopback.
     hook_base: str = ""
+    # The program behind every other `sensei` command, when `mcp_command` is the
+    # native one that only waits for MCP calls. Empty: they are the same.
+    cli_command: str = ""
 
     def hook_url(self, path: str) -> str:
         return f"{self.hook_base or self.anthropic}{path}"
@@ -147,6 +150,19 @@ def _console_binary(executable: str) -> str:
     return executable
 
 
+def _waiting_binary(console: str) -> str:
+    """`sensei-mcp` next to this binary, or the binary itself.
+
+    An editor keeps one MCP server per open session, and most of them never get
+    a call. `sensei-mcp` (rust/sensei_mcp) waits in about 1 MB where Python needs
+    15 and starts `sensei mcp` once a tool is called. The release archives and the
+    installer carry it; the single .exe, the AppImage and pip do not.
+    """
+    path = Path(console)
+    native = path.with_name(f"sensei-mcp{path.suffix}")
+    return str(native) if native.is_file() else console
+
+
 def endpoints(host: str | None = None, port: int | None = None) -> Endpoints:
     """Build the endpoint set for the running configuration.
 
@@ -160,6 +176,7 @@ def endpoints(host: str | None = None, port: int | None = None) -> Endpoints:
     base = f"http://{h}:{port or settings.port}"
     command: str
     args: tuple[str, ...]
+    cli = ""
     # How an MCP client should spawn Sensei. Three cases, and getting the third
     # wrong writes a broken server entry into someone's editor config:
     #
@@ -177,7 +194,8 @@ def endpoints(host: str | None = None, port: int | None = None) -> Endpoints:
     # reported the server "exited before the handshake" until the entry named
     # this installation's own file.
     if getattr(sys, "frozen", False):
-        command, args = _console_binary(sys.executable), ("mcp",)
+        cli = _console_binary(sys.executable)
+        command, args = _waiting_binary(cli), ("mcp",)
     elif (script := _own_script()) is not None:
         command, args = str(script), ("mcp",)
     else:
@@ -190,6 +208,7 @@ def endpoints(host: str | None = None, port: int | None = None) -> Endpoints:
         mcp_ready=mcp_available(),
         opt_in=_opt_ins(),
         hook_base=f"http://127.0.0.1:{port or settings.port}",
+        cli_command=cli,
     )
 
 
@@ -217,9 +236,10 @@ def mcp_available() -> bool:
 
 def _sensei_command(ep: Endpoints, *args: str) -> list[str]:
     """`sensei <args>` in the form this installation can be spawned as."""
+    command = ep.cli_command or ep.mcp_command
     if ep.mcp_args and ep.mcp_args[-1] == "mcp":
-        return [ep.mcp_command, *ep.mcp_args[:-1], *args]
-    return [ep.mcp_command, *args]  # pragma: no cover — every builder ends in "mcp"
+        return [command, *ep.mcp_args[:-1], *args]
+    return [command, *args]  # pragma: no cover — every builder ends in "mcp"
 
 
 def _shell_command(argv: list[str]) -> str:

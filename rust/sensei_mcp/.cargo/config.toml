@@ -1,0 +1,5 @@
+# The C runtime goes into the program. Without this it needs vcruntime140.dll,
+# which a PC without Microsoft's redistributable does not have: the Python build
+# brings its own copy, in a folder this program never looks in.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

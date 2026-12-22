@@ -464,7 +464,10 @@ def _wired_tool_checks(base: str) -> list[Check]:
     checks: list[Check] = []
     manifest = integrations._read_manifest()
     entries = manifest.get("entries", [])
-    command = integrations.endpoints().mcp_command
+    ep = integrations.endpoints()
+    # Either one is ours: entries written before `sensei-mcp` existed name
+    # `sensei` itself, and keep working.
+    commands = {ep.mcp_command, ep.cli_command}
 
     if not entries:
         checks.append(
@@ -499,7 +502,9 @@ def _wired_tool_checks(base: str) -> list[Check]:
         #
         # Both still catch real staleness: change the port and the URL-based
         # tools no longer match; move the executable and the MCP ones don't.
-        wired = base in text or f"{base}/v1" in text or _names_command(text, command)
+        wired = (
+            base in text or f"{base}/v1" in text or any(_names_command(text, c) for c in commands)
+        )
         if not wired:
             # Distinguish the two reasons, because the fixes differ. A file
             # that names *a* Sensei, just not this one, means two installations

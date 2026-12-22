@@ -312,6 +312,29 @@ def test_the_tray_points_tools_at_the_console_binary(
     assert integrations.endpoints().mcp_command == str(tmp_path / "sensei.exe")
 
 
+@pytest.mark.parametrize("running", ["sensei.exe", "senseiw.exe"])
+def test_editors_get_the_program_that_only_waits(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, running: str
+) -> None:
+    """`sensei-mcp` next to the binary is what a session keeps open. Every other
+    command, the hooks among them, still goes to `sensei` itself."""
+    for name in ("sensei.exe", "senseiw.exe", "sensei-mcp.exe"):
+        (tmp_path / name).write_text("", encoding="utf-8")
+    monkeypatch.setattr(integrations.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(integrations.sys, "executable", str(tmp_path / running), raising=False)
+
+    ep = integrations.endpoints()
+    assert integrations._mcp_entry(ep) == {
+        "command": str(tmp_path / "sensei-mcp.exe"),
+        "args": ["mcp"],
+    }
+    assert integrations._sensei_command(ep, "hook", "x") == [
+        str(tmp_path / "sensei.exe"),
+        "hook",
+        "x",
+    ]
+
+
 def test_a_console_only_bundle_is_left_alone(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -46,7 +46,7 @@ updates:
         patterns: ["*"]
 
   - package-ecosystem: cargo
-    directory: /rust/sensei_core
+    directories: [/rust/sensei_core, /rust/sensei_mcp]
     schedule:
       interval: weekly
       day: monday
