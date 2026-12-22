@@ -175,14 +175,72 @@ def _claim_start() -> bool:
     return True
 
 
+def _in_a_job() -> bool:
+    """Windows: is this process in a job object, whose end would end its children?"""
+    if sys.platform != "win32":
+        return False
+    import ctypes
+
+    inside = ctypes.c_int()
+    ok = ctypes.windll.kernel32.IsProcessInJob(  # type: ignore[attr-defined]
+        ctypes.c_void_p(-1), None, ctypes.byref(inside)
+    )
+    return bool(ok) and bool(inside.value)
+
+
+# Reads command, folder and environment from its input, so none of them shows up
+# in a command line. No cmdlets: a PSModulePath inherited from PowerShell 7 keeps
+# 5.1 from finding even its own.
+_OUTSIDE = """
+$ErrorActionPreference = 'Stop'
+$raw = [Convert]::FromBase64String([Console]::In.ReadToEnd().Trim())
+$command, $folder, $env_ = [Text.Encoding]::UTF8.GetString($raw).Split([char]0)
+$how = ([wmiclass]'Win32_ProcessStartup').CreateInstance()
+$how.ShowWindow = 0
+$how.CreateFlags = 0x208
+$how.EnvironmentVariables = [string[]]$env_
+exit ([wmiclass]'Win32_Process').Create($command, $folder, $how).ReturnValue
+"""
+
+
+def _spawn_outside_jobs(argv: list[str], env: dict[str, str], folder: str) -> bool:
+    """Have Windows itself (WMI) start the process, so that no job of ours holds it.
+
+    The Claude app keeps its sessions in a job nobody may leave, and jobs nest:
+    leaving the inner one can succeed and still not be enough. A process that WMI
+    starts has never been in any of them. It takes PowerShell a quarter of a
+    second, once per start.
+    """
+    import base64
+    import subprocess
+
+    parts = [subprocess.list2cmdline(argv), folder, *(f"{k}={v}" for k, v in env.items())]
+    powershell = Path(
+        os.environ.get("SYSTEMROOT", r"C:\Windows"),
+        "System32/WindowsPowerShell/v1.0/powershell.exe",
+    )
+    try:
+        done = subprocess.run(  # noqa: S603 - our own script, the data goes to its input
+            [str(powershell), "-NoProfile", "-NonInteractive", "-Command", _OUTSIDE],
+            input=base64.b64encode("\0".join(parts).encode("utf-8", "surrogatepass")),
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=15,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return done.returncode == 0
+
+
 def spawn(port: int, started_by: str) -> bool:
     """Start the headless gateway, detached, without a window or a console.
 
     Headless rather than the tray: nobody asked for an icon, and it needs
-    9 MB less. Out of the caller's job object where Windows allows it, because
-    Claude Code ends its MCP servers' job with the session and a gateway inside
-    it would end too. In the data folder, so it never holds a project folder
-    open.
+    9 MB less. Outside the caller's job objects on Windows, because Claude Code
+    ends its MCP servers' job with the session and a gateway inside it would end
+    too. In the data folder, so it never holds a project folder open.
     """
     import subprocess
 
@@ -210,6 +268,8 @@ def spawn(port: int, started_by: str) -> bool:
         | subprocess.CREATE_NEW_PROCESS_GROUP  # type: ignore[attr-defined]
         | subprocess.CREATE_NO_WINDOW  # type: ignore[attr-defined]
     )
+    if _in_a_job() and _spawn_outside_jobs(argv, env, kwargs["cwd"] or str(Path.home())):
+        return True
     breakaway = 0x01000000  # CREATE_BREAKAWAY_FROM_JOB
     try:
         subprocess.Popen(argv, creationflags=flags | breakaway, **kwargs)  # noqa: S603
@@ -246,6 +306,10 @@ def ensure(started_by: str, wait: float = 0.0) -> str:
             return "running"
         if not _claim_start():
             return "starting"
+        if answering(port):  # it came up between the look and the claim
+            with contextlib.suppress(OSError):
+                _lock().unlink()
+            return "running"
         from sensei import logs
 
         logs.setup_file_only()  # a start that went wrong should say so somewhere

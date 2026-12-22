@@ -119,6 +119,17 @@ def test_leaves_a_running_gateway_alone(
     assert spawned == []
 
 
+def test_a_gateway_that_came_up_meanwhile_is_not_started_twice(
+    monkeypatch: pytest.MonkeyPatch, spawned: list[tuple[int, str]]
+) -> None:
+    answers = iter([False, True])
+    monkeypatch.setattr(revive, "wired_port", lambda: 7000)
+    monkeypatch.setattr(revive, "answering", lambda port: next(answers))
+    assert revive.ensure("x") == "running"
+    assert spawned == []
+    assert not revive._lock().exists(), "the next start must not wait for this one"
+
+
 def test_respects_off_stop_and_unwired(
     monkeypatch: pytest.MonkeyPatch, free_port: int, spawned: list[tuple[int, str]]
 ) -> None:
@@ -139,6 +150,67 @@ def test_never_raises(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(revive, "wired_port", broken)
     assert revive.ensure("x") == "failed"
+
+
+# ── outside the caller's job ─────────────────────────────────────────────────
+
+
+_REPORT = """
+import json, os, sys
+from sensei import revive
+report = [revive._in_a_job(), os.environ["SENSEI_PROBE"], os.getcwd()]
+with open(sys.argv[1] + ".part", "w", encoding="utf-8") as f:
+    json.dump(report, f)
+os.replace(sys.argv[1] + ".part", sys.argv[1])
+"""
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="job objects are a Windows thing")
+def test_a_process_started_by_windows_is_in_no_job(tmp_path: Path) -> None:
+    """With its folder, its environment and a path that needs quotes intact."""
+    import os
+
+    report = tmp_path / "with space" / "ä.json"
+    report.parent.mkdir()
+    env = {
+        **os.environ,
+        "SENSEI_PROBE": 'ü "quoted" = 1\nsecond line',
+        "PYTHONPATH": os.pathsep.join(sys.path),
+    }
+    # A virtual environment's python.exe puts the real one in a job of its own.
+    python = getattr(sys, "_base_executable", None) or sys.executable
+    argv = [python, "-c", _REPORT, str(report)]
+    assert revive._spawn_outside_jobs(argv, env, str(report.parent))
+    deadline = time.monotonic() + 30
+    while not report.exists() and time.monotonic() < deadline:
+        time.sleep(0.1)
+    in_a_job, probe, folder = json.loads(report.read_text(encoding="utf-8"))
+    assert not in_a_job
+    assert probe == env["SENSEI_PROBE"]
+    assert Path(folder) == report.parent
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="job objects are a Windows thing")
+@pytest.mark.parametrize(
+    ("in_a_job", "windows_helps", "own_starts"),
+    [(True, True, 0), (True, False, 1), (False, True, 1)],
+)
+def test_windows_starts_it_only_out_of_a_job(
+    monkeypatch: pytest.MonkeyPatch, in_a_job: bool, windows_helps: bool, own_starts: int
+) -> None:
+    asked: list[list[str]] = []
+    own: list[list[str]] = []
+    monkeypatch.setattr(revive, "_in_a_job", lambda: in_a_job)
+    monkeypatch.setattr(
+        revive,
+        "_spawn_outside_jobs",
+        lambda argv, env, folder: asked.append(argv) or windows_helps,
+    )
+    monkeypatch.setattr(subprocess, "Popen", lambda argv, **_: own.append(argv))
+    assert revive.spawn(7123, "x")
+    assert len(asked) == int(in_a_job)
+    assert len(own) == own_starts
+    assert (asked + own)[0][-2:] == ["--port", "7123"]
 
 
 # ── the gateway's notes ──────────────────────────────────────────────────────
