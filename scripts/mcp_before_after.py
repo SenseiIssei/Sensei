@@ -5,8 +5,7 @@
 Starts `sensei mcp` over stdio (standard library only, no MCP SDK needed), sends
 each file to `sensei_compress`, and prints a Markdown table with the token counts
 Sensei reports. Also prints how long the server took to answer `initialize`, and
-its process id so you can measure its memory while it idles, for example with
-lean-agent's measure.ps1 -Id <pid> -Idle 10.
+its process id so you can measure its memory while it idles.
 
 Set SENSEI_CMD to use another command line (default: "sensei mcp").
 """

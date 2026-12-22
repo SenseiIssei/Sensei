@@ -79,10 +79,6 @@ everything it needs and you stop paying for the rest.
 **Nothing changes about how you work.** Same tools, same sign-in (subscriptions
 included), same answers. Just a smaller bill.
 
-Sensei is built lean on purpose. Its sister project
-[lean-agent](https://github.com/SenseiIssei/lean-agent) is a skill that makes
-your coding agent write software the same way, and measure it.
-
 ---
 
 ## Install in one line
