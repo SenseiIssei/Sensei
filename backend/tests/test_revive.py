@@ -181,11 +181,30 @@ def test_another_process_does_not_remove_the_running_gateways_note() -> None:
 # ── sensei stop ──────────────────────────────────────────────────────────────
 
 
+_HEALTH_ONLY = """
+import http.server, sys
+class Health(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b'{"status": "ok", "version": "1.2.3"}')
+server = http.server.HTTPServer(("127.0.0.1", 0), Health)
+print(server.server_port, flush=True)
+server.serve_forever()
+"""
+
+
+def _note(**record: object) -> None:
+    revive._pid_file().parent.mkdir(parents=True, exist_ok=True)
+    revive._pid_file().write_text(json.dumps(record))
+
+
 def test_stop_ends_the_gateway_and_keeps_it_off(capsys: pytest.CaptureFixture[str]) -> None:
-    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    argv = [sys.executable, "-c", _HEALTH_ONLY]
+    child = subprocess.Popen(argv, stdout=subprocess.PIPE)  # noqa: S603 - our own script
     try:
-        revive._pid_file().parent.mkdir(parents=True, exist_ok=True)
-        revive._pid_file().write_text(json.dumps({"pid": child.pid, "port": 1}))
+        assert child.stdout is not None
+        _note(pid=child.pid, port=int(child.stdout.readline()), version="1.2.3")
         assert revive.run_stop() == 0
         assert child.wait(timeout=10) is not None
         assert "stays off" in capsys.readouterr().out
@@ -193,6 +212,21 @@ def test_stop_ends_the_gateway_and_keeps_it_off(capsys: pytest.CaptureFixture[st
         assert not revive._pid_file().exists()
     finally:
         child.kill()
+
+
+def test_stop_leaves_a_process_that_got_the_old_id_alone(
+    capsys: pytest.CaptureFixture[str], free_port: int
+) -> None:
+    """After a power cut the note is still there and its id may be a game's."""
+    other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    try:
+        _note(pid=other.pid, port=free_port, version="1.2.3")
+        assert revive.run_stop() == 0
+        assert other.poll() is None
+        assert "left alone" in capsys.readouterr().out
+        assert revive.stopped_on_purpose()
+    finally:
+        other.kill()
 
 
 def test_stop_without_a_gateway_still_keeps_it_off() -> None:

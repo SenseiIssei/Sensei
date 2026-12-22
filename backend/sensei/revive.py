@@ -105,6 +105,29 @@ def answering(port: int, timeout: float = 0.3) -> bool:
         return s.connect_ex(("127.0.0.1", port)) == 0
 
 
+def _is_gateway(port: object, version: object) -> bool:
+    """Is it the gateway of this note that answers on its port?
+
+    The note outlives a power cut and Windows hands process ids out again, so a
+    living process with that id can be anything. A gateway that writes notes
+    replaces this one when it starts: the right version on the right port means
+    the id is right too.
+    """
+    import http.client
+
+    if not isinstance(port, int):
+        return False
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
+    try:
+        connection.request("GET", "/health")
+        answer = json.loads(connection.getresponse().read(4096))
+        return isinstance(answer, dict) and answer.get("version") == version
+    except (OSError, ValueError, http.client.HTTPException):
+        return False
+    finally:
+        connection.close()
+
+
 def stopped_on_purpose() -> str | None:
     """When a person stopped the gateway, if one did and it has not started since."""
     with contextlib.suppress(OSError):
@@ -369,6 +392,12 @@ def run_stop() -> int:
         print("Sensei is not running. It stays off until you start it: sensei start")
         return 0
     pid, port = record["pid"], record.get("port")
+    if not _is_gateway(port, record.get("version")):
+        print(
+            f"No gateway answers on port {port}, so process {pid} was left alone: it may be "
+            "another program by now. Sensei stays off until you start it: sensei start"
+        )
+        return 0
     logger.info("Stopped: sensei stop (pid %s).", pid)
     with contextlib.suppress(OSError):
         _pid_file().unlink()
