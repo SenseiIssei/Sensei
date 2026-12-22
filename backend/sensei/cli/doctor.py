@@ -193,6 +193,20 @@ async def collect() -> list[Check]:
         )
     )
 
+    from sensei import revive
+
+    hook = revive.hook_status()
+    if hook is not None:
+        reached, text = hook
+        checks.append(
+            Check(
+                "Gateway for the hook",
+                OK if reached else FAIL,
+                text,
+                "" if reached else "sensei start",
+            )
+        )
+
     exposed = settings.host not in ("127.0.0.1", "localhost", "::1")
     checks.append(
         Check(

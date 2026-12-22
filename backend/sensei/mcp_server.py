@@ -280,16 +280,18 @@ def retrieve_text(
 
 
 def stats_text() -> str:
-    """sensei_stats: current compression totals."""
+    """sensei_stats: current compression totals, and whether the hook is served."""
+    from sensei import revive
     from sensei.savings import get_savings_tracker
 
-    return json.dumps(
-        {
-            "version": __version__,
-            "savings": get_savings_tracker().snapshot(),
-            "ccr_cache": _originals().stats(),
-        }
-    )
+    answer: dict[str, Any] = {
+        "version": __version__,
+        "savings": get_savings_tracker().snapshot(),
+        "ccr_cache": _originals().stats(),
+    }
+    if (hook := revive.hook_status()) is not None:
+        answer["gateway"] = hook[1] if hook[0] else f"{hook[1]}. Start it: sensei start"
+    return json.dumps(answer)
 
 
 PROXY_INSTRUCTIONS = """
@@ -675,7 +677,11 @@ def run(
         print(http_token() or "")
         return 0
     if transport == "stdio":
-        from sensei import mcp_stdio
+        from sensei import mcp_stdio, revive
+
+        # A new editor session is the moment a missing gateway matters: its hook
+        # will post every tool output there. One look, off the handshake's path.
+        revive.ensure_in_background("sensei mcp")
 
         if mcp_stdio.usable():
             return mcp_stdio.serve()

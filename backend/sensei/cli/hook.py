@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import contextlib
 import json
-import subprocess
 import sys
 import time
 import urllib.request
@@ -58,29 +57,11 @@ def _alive(base: str, timeout: float = 1.0) -> bool:
 
 
 def _start_detached(port: int | None) -> bool:
-    """Launch the tray (or a headless server) without tying it to this process."""
-    from sensei.cli import system
+    """Launch a headless gateway without tying it to this process."""
+    from sensei import revive
+    from sensei.config import settings
 
-    argv = system.launch_command(headless=not system._tray_available())
-    if port is not None:
-        argv = [*argv, "--port", str(port)]
-    kwargs: dict[str, Any] = {
-        "stdin": subprocess.DEVNULL,
-        "stdout": subprocess.DEVNULL,
-        "stderr": subprocess.DEVNULL,
-        "close_fds": True,
-    }
-    if sys.platform == "win32":
-        kwargs["creationflags"] = (
-            subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP  # type: ignore[attr-defined]
-        )
-    else:
-        kwargs["start_new_session"] = True
-    try:
-        subprocess.Popen(argv, **kwargs)  # noqa: S603
-    except OSError:
-        return False
-    return True
+    return revive.spawn(port or settings.port, "the Claude Code session-start hook")
 
 
 def _clear_base_url() -> bool:

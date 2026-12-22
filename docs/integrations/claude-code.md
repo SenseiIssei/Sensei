@@ -57,7 +57,9 @@ If `CLAUDE_CONFIG_DIR` is set, both files live in that directory instead:
 ## Failing open
 
 - If Sensei is not running, Claude Code logs a failed hook and uses the
-  original output.
+  original output. The next session's `sensei mcp` starts it again, unless it
+  was stopped on purpose (`sensei stop`, Quit in the tray, Ctrl+C) or
+  `SENSEI_AUTO_START=false`. `sensei doctor` reports a hook that reaches nobody.
 - If Sensei hits an error, it answers `{}` ("no change").
 - Claude Code also checks the rewritten output against the tool's output schema
   and falls back to the original if it does not match. Sensei keeps every field
