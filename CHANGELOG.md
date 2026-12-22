@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+### Added
+- **A gateway that is gone comes back when a session starts.** Claude Code's
+  hook takes a tool output unchanged when nothing answers, which is the right way
+  for a hook to fail and also why nobody noticed: one gateway had been gone for
+  eleven days after the PC restarted, and every output went to the model
+  uncompressed. Now `sensei mcp` looks once at startup, off the handshake's path:
+  if Claude Code is wired to the gateway and the port is silent, it starts one,
+  headless, without a window, outside the session's job so it outlives the
+  session. One start at a time, no autostart entry, no watcher in between.
+  After `sensei stop`, Quit in the tray or Ctrl+C it stays off until
+  `sensei start` or `sensei up`. `SENSEI_AUTO_START=false` turns it off;
+  `sensei start --if-needed` does the same check for other programs.
+- **`sensei start` and `sensei stop`** run and end the gateway in the background.
+- **`sensei doctor` and `sensei_stats` say when the hook reaches nobody.**
+- **`~/.sensei/gateway.log` says when the gateway started and why it stopped**,
+  plus warnings and errors, at most about 512 KB. A start that finds no stop for
+  the previous run says so: the PC went off, it crashed, or something ended it.
+
 ### Changed
 - **An open editor session costs 0.8 MB instead of 15 MB while it waits.** Editors
   keep one MCP server per session, and most sessions never call a tool. The new
@@ -20,6 +38,10 @@
     `SENSEI_MCP_SDK=1` it steps aside and `sensei mcp` runs as before.
   - The byte totals in `sensei_stats` count since Python last started, so they
     begin again after a pause. Originals and savings are on disk and stay.
+- **A gateway started without a visible terminal writes nothing to the console.**
+  Started hidden, it still had an invisible console and wrote a line into it for
+  every hook call: 95 to 160 million CPU cycles in the console host per 100 calls,
+  now 0 (Windows 11, from source). In a terminal nothing changes.
 
 ### Security
 - **The crawler no longer follows a redirect to a private address.** It checked

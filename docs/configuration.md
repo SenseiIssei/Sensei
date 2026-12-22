@@ -260,6 +260,7 @@ Webhooks and external channels.
 | `SENSEI_API_MODEL` | _(empty)_ |
 | `SENSEI_AUTO_CONNECT` | `true` |
 | `SENSEI_AUTO_CONNECT_INTERVAL_SECONDS` | `30` |
+| `SENSEI_AUTO_START` | `true` |
 | `SENSEI_FALLBACK_BASE_URL` | `http://localhost:11434` |
 | `SENSEI_FALLBACK_ENABLED` | `false` |
 | `SENSEI_FALLBACK_MODEL` | _(empty)_ |
