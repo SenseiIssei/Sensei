@@ -16,7 +16,9 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import time
+from collections.abc import Callable
 from email.utils import formatdate
+from types import FrameType
 from typing import Any
 
 import uvicorn
@@ -49,12 +51,39 @@ class _LazyDate(ServerState):
 class Server(uvicorn.Server):
     """A `uvicorn.Server` that sleeps until there is something to do."""
 
-    def __init__(self, config: uvicorn.Config) -> None:
+    def __init__(
+        self,
+        config: uvicorn.Config,
+        on_signal: Callable[[int], None] | None = None,
+        on_started: Callable[[], None] | None = None,
+    ) -> None:
+        self.on_started = on_started
+        # Told about the first signal before shutting down, because uvicorn
+        # raises it again afterwards, and a SIGTERM raised again ends the
+        # process before anything after `run` gets to say why it stopped.
+        self.on_signal = on_signal
+        self.exit_signal: int | None = None
         self._should_exit = False
         self._loop: asyncio.AbstractEventLoop | None = None
         self._exit: asyncio.Event | None = None
         super().__init__(config)
         self.server_state = _LazyDate()
+
+    async def startup(self, sockets: Any = None) -> None:
+        await super().startup(sockets)
+        # Only once the port is ours: a second gateway that fails to bind must
+        # not claim to be the one running.
+        if self.started and self.on_started is not None:
+            with contextlib.suppress(Exception):
+                self.on_started()
+
+    def handle_exit(self, sig: int, frame: FrameType | None) -> None:
+        if self.exit_signal is None:
+            self.exit_signal = sig
+            if self.on_signal is not None:
+                with contextlib.suppress(Exception):
+                    self.on_signal(sig)
+        super().handle_exit(sig, frame)
 
     @property
     def should_exit(self) -> bool:
@@ -87,6 +116,11 @@ class Server(uvicorn.Server):
             await self._exit.wait()
 
 
-def run(app: Any, **options: Any) -> None:
+def run(
+    app: Any,
+    on_signal: Callable[[int], None] | None = None,
+    on_started: Callable[[], None] | None = None,
+    **options: Any,
+) -> None:
     """`uvicorn.run` for one process without reload."""
-    Server(uvicorn.Config(app, **options)).run()
+    Server(uvicorn.Config(app, **options), on_signal=on_signal, on_started=on_started).run()

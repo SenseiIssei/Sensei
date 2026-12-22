@@ -128,6 +128,7 @@ sensei disconnect           # and back, exactly as it was
 sensei setup-tools --status # what each tool gets, and why if it gets nothing
 sensei wrap claude          # or: one tool, one terminal, no config at all
 sensei autostart on         # start at login on Windows, macOS and Linux
+sensei start / sensei stop  # in the background, no window; sessions bring it back unless stopped
 sensei update               # install the latest release (checksum-verified)
 sensei doctor --verify      # send a real request through and report what came back
 ```

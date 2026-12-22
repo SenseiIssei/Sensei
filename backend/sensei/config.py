@@ -637,6 +637,10 @@ class Settings(BaseSettings):
     # Only ever adds, and never touches a tool disconnected by hand.
     auto_connect: bool = True
     auto_connect_interval_seconds: int = 30
+    # Start the gateway again when Claude Code is wired to it and nothing
+    # answers, at the start of a session (`sensei mcp`). Never after
+    # `sensei stop`, Quit in the tray or Ctrl+C. No autostart entry, no watcher.
+    auto_start: bool = True
 
     # ── Integrations: tool-output hooks and remote MCP (integrations area) ──
     # Claude Code, Copilot CLI, Gemini CLI, Cursor and the opencode/Kilo plugin

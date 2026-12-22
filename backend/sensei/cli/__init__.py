@@ -85,6 +85,26 @@ def _build_parser() -> argparse.ArgumentParser:
     p_tray.add_argument("--port", type=int, help="port to listen on")
     p_tray.add_argument("--no-browser", action="store_true", help="don't open a browser")
 
+    p_start = sub.add_parser(
+        "start",
+        help="start the gateway in the background, without a window",
+        description="Starts the gateway headless and returns once it answers. Also undoes "
+        "`sensei stop`, so sessions start it again when it is gone.",
+    )
+    p_start.add_argument("--port", type=int, help="port to listen on")
+    p_start.add_argument(
+        "--if-needed",
+        action="store_true",
+        help="for programs: start only if a tool is wired to the gateway, nothing answers, "
+        "and nobody stopped it; prints what it found and returns at once",
+    )
+    sub.add_parser(
+        "stop",
+        help="stop the gateway and keep it off",
+        description="Ends the gateway of this data folder. Until `sensei start` or "
+        "`sensei up`, new sessions leave it off.",
+    )
+
     p_wrap = sub.add_parser(
         "wrap",
         help="run a coding agent with its traffic routed through Sensei",
@@ -381,6 +401,16 @@ def main(argv: list[str] | None = None) -> int:
             from sensei.cli import system
 
             return system.run_update(check_only=args.check)
+
+        if args.command == "start":
+            from sensei import revive
+
+            return revive.run_start(args.port, args.if_needed)
+
+        if args.command == "stop":
+            from sensei import revive
+
+            return revive.run_stop()
 
         if args.command == "mcp":
             from sensei import mcp_server

@@ -110,6 +110,7 @@ def run(port: int | None = None, open_browser: bool = True) -> int:
 
     import uvicorn
 
+    from sensei import logs, revive
     from sensei.cli.serve import _frontend_dist
     from sensei.front import Front
     from sensei.server import Server
@@ -127,8 +128,11 @@ def run(port: int | None = None, open_browser: bool = True) -> int:
 
     # `Server` rather than `server.run` so the tray can ask it to stop. Off the
     # main thread, which belongs to the icon, uvicorn installs no signal handlers.
-    config = uvicorn.Config(app, host=settings.host, port=settings.port, log_level="warning")
-    server = Server(config)
+    logs.setup()
+    config = uvicorn.Config(
+        app, host=settings.host, port=settings.port, log_level="warning", **logs.uvicorn_options()
+    )
+    server = Server(config, on_started=lambda: revive.started(settings.port, "tray"))
 
     thread = threading.Thread(target=server.run, name="sensei-server", daemon=True)
     thread.start()
@@ -214,6 +218,7 @@ def run(port: int | None = None, open_browser: bool = True) -> int:
         threading.Thread(target=work, daemon=True).start()
 
     def quit_sensei(icon: Any, *_: Any) -> None:
+        revive.stopped("Quit in the tray", deliberate=True)
         server.should_exit = True
         icon.stop()
 
@@ -255,6 +260,8 @@ def run(port: int | None = None, open_browser: bool = True) -> int:
 
     icon.run()  # blocks until quit_sensei stops it
 
+    if not server.should_exit and server.started:
+        revive.stopped("the tray icon ended", deliberate=False)
     server.should_exit = True
     thread.join(timeout=5)
     return 0
