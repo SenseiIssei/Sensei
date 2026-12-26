@@ -65,7 +65,7 @@ mcp = [
     # SDK. tests/test_mcp_stdio.py compares the two, so floor and cap move
     # together with that module. GitHub Copilot CLI 1.0.98 was run against the
     # SDK server on 2.3.0: it stays on the 2026-07-28 protocol and gets its tools.
-    "mcp>=2.3.0,<2.4",
+    "mcp>=2.3.0,<2.5",
 ]
 # A system-tray icon, so the gateway can run without a terminal window open.
 # pystray + Pillow rather than PySide6: ~5 MB against ~150 MB for one icon.
