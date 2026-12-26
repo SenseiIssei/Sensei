@@ -13,7 +13,7 @@
 # pip of the base image brought old copies of setuptools, urllib3 and msgpack
 # that the scanner rightly complained about.
 
-FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS builder
+FROM python:3.15-slim@sha256:614f36057c9e5cc2d5e0f537d9e6986170e27bc010d05aefe969ab3e11da9f5f AS builder
 
 WORKDIR /app
 
@@ -28,7 +28,7 @@ COPY sensei/ ./sensei/
 RUN pip --python /opt/venv/bin/python install --no-cache-dir .
 
 # ── Production image ──────────────────────────────────────────
-FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
+FROM python:3.15-slim@sha256:614f36057c9e5cc2d5e0f537d9e6986170e27bc010d05aefe969ab3e11da9f5f
 
 WORKDIR /app
 
