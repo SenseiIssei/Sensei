@@ -585,7 +585,7 @@ def main() -> None:
     print(c("    sensei stats", "cyan"))
     print()
     info(c("Edit .env anytime to change providers or keys", "dim"))
-    info(c("Support the project: https://ko-fi.com/senseiissei", "dim"))
+    info(c("Support the project: https://paypal.me/DevMercySF (or https://ko-fi.com/senseiissei)", "dim"))
     print()
 
     if prompt_yesno("Start Sensei now?", True):

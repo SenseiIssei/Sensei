@@ -11,6 +11,8 @@
 [![Security](https://github.com/SenseiIssei/Sensei/actions/workflows/security.yml/badge.svg)](https://github.com/SenseiIssei/Sensei/actions/workflows/security.yml)
 [![Release](https://img.shields.io/github/v/release/SenseiIssei/Sensei?color=7989ec&label=release)](https://github.com/SenseiIssei/Sensei/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-4ac97e)](LICENSE)
+[![GitHub Sponsors](https://img.shields.io/badge/GitHub%20Sponsors-support-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/SenseiIssei)
+[![PayPal](https://img.shields.io/badge/PayPal-support-0070ba?logo=paypal&logoColor=white)](https://paypal.me/DevMercySF)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-support-ff5e5b?logo=kofi&logoColor=white)](https://ko-fi.com/senseiissei)
 [![Python 3.11 to 3.14](https://img.shields.io/badge/python-3.11%20to%203.14-7989ec)](https://python.org)
 [![Platforms](https://img.shields.io/badge/Windows%20·%20macOS%20·%20Linux-supported-9b9c9e)](#install-in-one-line)
@@ -1027,7 +1029,9 @@ Issues and PRs welcome. [CONTRIBUTING.md](CONTRIBUTING.md) has the setup, and
 how to tell that it is done.
 
 If Sensei saves you money, consider passing a little of it on:
-[ko-fi.com/senseiissei](https://ko-fi.com/senseiissei). That is what keeps
+[GitHub Sponsors](https://github.com/sponsors/SenseiIssei),
+[PayPal](https://paypal.me/DevMercySF), or
+[Ko-fi](https://ko-fi.com/senseiissei) if you prefer. That is what keeps
 Sensei free.
 
 <div align="center">

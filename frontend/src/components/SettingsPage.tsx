@@ -168,6 +168,15 @@ export function SettingsPage() {
             Sensei is free and stays free. I build it after work. If it saved you tokens or time, you can buy me
             a coffee on{" "}
             <a
+              href="https://paypal.me/DevMercySF"
+              target="_blank"
+              rel="noreferrer noopener"
+              className="font-medium text-accent hover:text-accent-hover"
+            >
+              PayPal
+            </a>{" "}
+            or{" "}
+            <a
               href="https://ko-fi.com/senseiissei"
               target="_blank"
               rel="noreferrer noopener"
